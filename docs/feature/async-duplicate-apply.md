@@ -78,7 +78,7 @@ A Bank import can leave hundreds of Possible duplicates to answer. Apply sends e
 | Submit while an Apply runs | `ConflictError` | "An apply is already running." |
 | Transient DB error in a batch | Inngest retries the step (3 retries) | The bar pauses, then moves on |
 | Retries run out | `onFailure` → `failed` plus `error` | "Stopped at x of y. N answers didn't apply." with Review; missed rows keep their Answer, marked "Didn't apply" |
-| Event never delivered | `outbox-sweep` re-sends it at the top of the hour. Within 15 minutes, the Apply runs as normal. Later, it already reads as Stopped: the worker applies nothing, fails it, and logs `duplicate apply finished late`. The next Apply also fails a stuck one | Same as retries running out |
+| Event never delivered | `outbox-sweep` re-sends it once a day (03:00 UTC). Within 15 minutes, the Apply runs as normal. Later, it already reads as Stopped: the worker applies nothing, fails it, and logs `duplicate apply finished late`. The next Apply also fails a stuck one | Same as retries running out |
 | Use bank's whose bank row is already another Transaction | Unique-key clash → `releaseAnswer` clears the Answer, `taken + 1` | "N still need an answer: the bank's row is already in your transactions." The row comes back blank |
 | Review gone before its turn (answered in another tab, settled by a sync, its Transaction deleted, or released by another Use bank's) | Counted `gone` at finish | "N no longer needed an answer." |
 
