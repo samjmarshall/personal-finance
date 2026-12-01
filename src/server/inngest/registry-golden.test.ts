@@ -44,7 +44,7 @@ describe("worker golden", () => {
 		new TransactionsInngestController({ inngest: spy, service: {} as never });
 
 		expect(declared).toEqual([
-			{ id: "outbox-sweep", triggers: [{ cron: "0 * * * *" }] },
+			{ id: "outbox-sweep", triggers: [{ cron: "0 3 * * *" }] },
 			{ id: "outbox-prune", triggers: [{ cron: "0 3 * * *" }] },
 			{
 				id: "process-receipt",

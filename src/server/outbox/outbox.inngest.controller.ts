@@ -15,7 +15,7 @@ interface OutboxInngestControllerDeps {
 export class OutboxInngestController {
 	private readonly service: OutboxService;
 
-	/** Hourly re-delivery of unacked rows (adr002 clause 4). */
+	/** Daily re-delivery of unacked rows (adr002 clause 4). */
 	readonly sweep: InngestFunction.Any;
 	/** Daily retention prune of acked rows. */
 	readonly prune: InngestFunction.Any;
@@ -23,7 +23,7 @@ export class OutboxInngestController {
 	constructor({ inngest, service }: OutboxInngestControllerDeps) {
 		this.service = service;
 		this.sweep = inngest.createFunction(
-			{ id: "outbox-sweep", triggers: [{ cron: "0 * * * *" }] },
+			{ id: "outbox-sweep", triggers: [{ cron: "0 3 * * *" }] },
 			() => this.service.sweep(),
 		);
 		this.prune = inngest.createFunction(

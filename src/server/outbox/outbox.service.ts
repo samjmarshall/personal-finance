@@ -86,7 +86,7 @@ export class OutboxService implements OutboxWriteDoor {
 	 *
 	 * Deferred until producers exist (no live callers yet): no LIMIT/batch (a large
 	 * backlog loads in one array) and no max-attempts cap / dead-letter (a poison row
-	 * re-sends hourly forever). Past the 24h dedup window a re-send delivers again, so
+	 * re-sends daily forever). Past the 24h dedup window a re-send delivers again, so
 	 * consumers must be idempotent regardless.
 	 */
 	async sweep(): Promise<{ delivered: number; failed: number }> {
