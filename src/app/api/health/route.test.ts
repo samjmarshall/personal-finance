@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { flushAfterResponse } from "~/server/observability/sdk/flush.fake";
 import { deferred } from "~/test/fakes";
 
 // The route is a readiness probe: it runs one `select 1` against the module-scope
@@ -13,6 +14,10 @@ const { connection } = vi.hoisted(() => ({
 	connection: vi.fn(async () => {}),
 }));
 vi.mock("next/server", () => ({ connection }));
+vi.mock(
+	"~/server/observability/sdk/flush",
+	() => import("~/server/observability/sdk/flush.fake"),
+);
 
 const { GET } = await import("./route");
 
@@ -51,5 +56,14 @@ describe("GET /api/health", () => {
 
 		expect(response.status).toBe(503);
 		await expect(response.json()).resolves.toEqual({ status: "error" });
+	});
+
+	it("flushes telemetry once per probe", async () => {
+		flushAfterResponse.mockClear();
+
+		await GET();
+		await GET();
+
+		expect(flushAfterResponse).toHaveBeenCalledTimes(2);
 	});
 });

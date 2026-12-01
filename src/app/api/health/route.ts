@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { db } from "~/server/db";
 import { errorName } from "~/server/observability/errors/thrown";
 import { createRootLogger } from "~/server/observability/logging/logger";
+import { withFlush } from "~/server/observability/sdk/flush";
 
 const logger = createRootLogger().with({
 	domain: "health",
@@ -11,7 +12,7 @@ const logger = createRootLogger().with({
 });
 
 // A readiness probe the promote gate curls before flipping the production alias.
-export async function GET(): Promise<Response> {
+export const GET = withFlush(async (): Promise<Response> => {
 	// It must reach the db per request, never prerender `select 1` at `next build`
 	// (no db there). Outside the try: a catch would swallow the prerender bail-out.
 	await connection();
@@ -30,4 +31,4 @@ export async function GET(): Promise<Response> {
 
 		return Response.json({ status: "error" }, { status: 503 });
 	}
-}
+});

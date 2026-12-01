@@ -1,5 +1,6 @@
 import { BetterAuthSessionReader } from "~/server/auth/session-reader";
 import { createRootLogger } from "~/server/observability/logging/logger";
+import { withFlush } from "~/server/observability/sdk/flush";
 import { ReceiptsHttpController } from "~/server/receipts/receipts.http.controller";
 import { receiptsService } from "~/server/receipts/receipts.module";
 
@@ -21,9 +22,9 @@ function compose(): ReceiptsHttpController {
 	return controller;
 }
 
-export async function GET(
-	request: Request,
-	ctx: { params: Promise<{ id: string }> },
-): Promise<Response> {
-	return compose().html(request, (await ctx.params).id);
-}
+export const GET = withFlush(
+	async (
+		request: Request,
+		ctx: { params: Promise<{ id: string }> },
+	): Promise<Response> => compose().html(request, (await ctx.params).id),
+);

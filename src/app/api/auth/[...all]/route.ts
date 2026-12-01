@@ -1,5 +1,9 @@
 import { toNextJsHandler } from "better-auth/next-js";
 
 import { auth } from "~/server/auth";
+import { withFlush } from "~/server/observability/sdk/flush";
 
-export const { GET, POST } = toNextJsHandler(auth.handler);
+const handlers = toNextJsHandler(auth.handler);
+
+export const GET = withFlush(handlers.GET);
+export const POST = withFlush(handlers.POST);
