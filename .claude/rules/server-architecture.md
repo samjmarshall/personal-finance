@@ -85,6 +85,10 @@ an id.
   memo, and each route method (`GET` / `POST`) returns one controller call
   (`controller.handle(request)`). The controller uses plain
   `Request` / `Response`, never `NextResponse`, so it tests without Next.
+- **Every route method is `export const <M> = withFlush(…)`**, health and
+  library handlers included (`withFlush(handlers.GET)`), so telemetry drains
+  before the lambda freezes (adr015). No `export function GET`, no
+  `export { handler as GET }`. `architecture.test.ts` rule 7 enforces it.
 - **Handlers close over `this.service` lazily**, so the golden test can build a
   controller with `service: {} as never`.
 - **Retry contract.** Inngest passes `attempt`; the controller maps it to
@@ -165,10 +169,12 @@ Split on real pain, not in advance.
   with `Partial<XService>` fakes. No `vi.mock`, no `ctx.db`. Assert each procedure
   calls its method with the parsed input, and that a thrown domain error maps to its
   tRPC code through the real middleware.
-- `src/server/architecture.test.ts` — enforces the adr022 import rules. Its `TODO`
-  list of known violations only shrinks: delete an entry when its migration lands.
-- `route.test.ts` — mock the tier modules; assert only the root's job (env gate,
-  built once, delegates to its controller method).
+- `src/server/architecture.test.ts` — enforces the adr022 import rules and rule 7
+  (route methods wrapped in `withFlush`). Its `TODO` list of known violations only
+  shrinks: delete an entry when its migration lands.
+- `route.test.ts` — mock the tier modules and `sdk/flush` with `flush.fake`;
+  assert only the root's job (env gate, built once, delegates to its controller
+  method, one flush per request).
 - `src/server/inngest/registry-golden.test.ts` builds every controller with the spy
   client and pins ids + triggers.
 

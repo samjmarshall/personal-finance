@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 1 of 9
+status: Ready for Review - Phase 2 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -189,11 +189,11 @@ second build is cheap.
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes, and its route table still lists `/api/health` as dynamic (ƒ)
-- [ ] Rule 7 reports no violations, and `TODO` stays empty
-- [ ] `/security-review` (touches `src/app/api/auth/**`)
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes, and its route table still lists `/api/health` as dynamic (ƒ)
+- [x] Rule 7 reports no violations, and `TODO` stays empty
+- [x] `/security-review` (touches `src/app/api/auth/**`)
 
 ## Phase 3: Module groundwork — `once()`, rules 8–12, smoke test, docs
 
