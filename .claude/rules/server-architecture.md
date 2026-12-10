@@ -266,7 +266,7 @@ repository that is `this.db.transaction(...)` (`saveExtraction`,
   `schemas`: inngest v4 dropped the typed `schemas` option, so safety lives at the
   mint boundary, not the client type.
 - `src/server/outbox/` is the write door. A migrated repository injects
-  `outboxService` typed as `OutboxWriteDoor` and calls `commit(writes, events)`
+  `outboxModule().service` typed as `OutboxWriteDoor` and calls `commit(writes, events)`
   (or `publish` for emit-only): `OutboxRepository.commit` runs the canonical rows
   + outbox rows in one `db.transaction()`, `OutboxService.commit` then does the
   best-effort post-commit send. `OutboxInngestController` declares `outbox-sweep`

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 3 of 9
+status: Ready for Review - Phase 4 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -371,11 +371,11 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes after each PR
-- [ ] `make test` passes after each PR, smoke rows included
-- [ ] None of the eight module files exports a bare instance. `grep -rn "export const .*Service = new" src/server`
+- [x] `make check` passes after each PR (one branch; run on the combined diff)
+- [x] `make test` passes after each PR, smoke rows included (one branch; each domain's smoke row went red, then green)
+- [x] None of the eight module files exports a bare instance. `grep -rn "export const .*Service = new" src/server`
       matches none of them.
-- [ ] `/security-review` on the members PR (touches `src/server/auth/**`)
+- [x] `/security-review` on the members PR (touches `src/server/auth/**`)
 
 ## Phase 5: transactions — fold in duplicate-apply, add the worker module
 

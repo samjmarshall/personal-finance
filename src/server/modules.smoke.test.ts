@@ -10,7 +10,57 @@ type ModuleRow = readonly [
 ];
 
 // Each domain's migration adds its row.
-const MODULES: readonly ModuleRow[] = [];
+const MODULES: readonly ModuleRow[] = [
+	[
+		"outbox",
+		() => import("~/server/outbox/outbox.module").then((m) => m.outboxModule),
+		["functions", "service"],
+	],
+	[
+		"categories",
+		() =>
+			import("~/server/categories/categories.module").then(
+				(m) => m.categoriesModule,
+			),
+		["service"],
+	],
+	[
+		"members",
+		() => import("~/server/auth/members.module").then((m) => m.membersModule),
+		["service", "sessions"],
+	],
+	[
+		"allowed-senders",
+		() =>
+			import("~/server/allowed-senders/allowed-senders.module").then(
+				(m) => m.allowedSendersModule,
+			),
+		["service"],
+	],
+	[
+		"balances",
+		() =>
+			import("~/server/balances/balances.module").then((m) => m.balancesModule),
+		["service"],
+	],
+	[
+		"expenses",
+		() =>
+			import("~/server/expenses/expenses.module").then((m) => m.expensesModule),
+		["service"],
+	],
+	[
+		"settings",
+		() =>
+			import("~/server/settings/settings.module").then((m) => m.settingsModule),
+		["service"],
+	],
+	[
+		"income",
+		() => import("~/server/income/income.module").then((m) => m.incomeModule),
+		["service"],
+	],
+];
 
 const SERVICE_KEYS = [
 	"allowedSenders",
