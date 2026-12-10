@@ -95,6 +95,10 @@ to the smoke test and deletes its `TODO` lines, so the last leaves `TODO` empty.
 builds its own repository, because a module never returns one. Repositories are stateless, so the
 second build is cheap.
 
+Line anchors are as of Phase 3 (`ea4746e`). Where an earlier phase edits the same file first, the
+step also names the code, so it survives the drift. Re-pin lines with `/iterate-plan` at the start
+of each phase.
+
 ## Phase 1: Errors — `DomainError` + `kind`, one map per transport
 
 ### Changes
@@ -388,7 +392,9 @@ Each PR follows the same steps:
   `embeddingModel: bedrock.embedding(env.BEDROCK_EMBEDDING_MODEL)` read inside `once()`, and logger
   `{ transactions, reconcile }`.
 - `src/server/inngest/functions.ts`:
-  - Drop `:18-21,50-53,64-71,80-83`.
+  - Drop the four transactions imports (today `:18-21`), `transactionsRepository` (`:50-53`),
+    the inline `TransactionReconcileService` build (`:64-71`) and `transactionsController`
+    (`:80-83`).
   - The cdr sync takes `transactions: transactionsWorkerModule().reconcile`.
   - Spread `...transactionsModule().functions`.
 - `src/server/api/services.ts` — `duplicateApply: transactionsModule().duplicateApply`,
@@ -435,7 +441,7 @@ Each PR follows the same steps:
 - `src/server/api/services.ts` — `receipts: receiptsModule().service`.
 - `src/server/inngest/functions.ts` — drop the receipts builds and the `bedrock`,
   `VercelBlobStore` and `captureException` imports. Spread `...receiptsWorkerModule().functions`.
-  Keep `env`: the cdr sync build still reads `env.REDBARK_*` (`:58-61`) until Phase 7.
+  Keep `env`: the cdr sync build's `env.REDBARK_*` reads (today `:58-61`) stay until Phase 7.
 - Smoke rows: receipts `["http", "service"]`, receipts.worker `["functions"]`.
 - Clears `10 functions.ts → ~/server/aws/bedrock`, `11 functions.ts →` the three receipts
   entries, and the three routes' `→ receipts.http.controller` lines.
@@ -473,7 +479,8 @@ Each PR follows the same steps:
   - Returns `functions: new CdrInngestController({ inngest, service }).functions`.
 - `src/server/inngest/functions.ts` — final shape:
   `export const functions = [...outboxModule().functions, ...transactionsModule().functions, ...receiptsWorkerModule().functions, ...cdrWorkerModule().functions]`
-  with module imports only (drop `env` now). Replace the header comment (`:25-29`).
+  with module imports only (drop `env` now). Replace the "Composition root…" header comment
+  (today `:25-29`).
 - `src/server/api/services.ts` — `cdr: cdrModule().service`.
 - Smoke rows: cdr `["service"]`, cdr.worker `["functions"]`. The integrations-set env builds the
   Redbark client branch.
@@ -537,7 +544,7 @@ Each PR follows the same steps:
 - `src/server/api/services.ts` — final shape: every entry is a module call
   (`cashflow: cashflowModule().service`), with module imports only.
 - Smoke row: cashflow `["service"]`.
-- `src/server/architecture.test.ts:55` — `TODO` is `[]`.
+- `src/server/architecture.test.ts:57` — `TODO` is `[]`.
 - `.claude/rules/server-architecture.md` — drop any rollout-only wording ("unmigrated", the
   `TODO` gaps). The reference implementations name `receipts.module.ts` /
   `receipts.worker.module.ts`.
