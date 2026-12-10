@@ -3,6 +3,7 @@ paths:
   - "src/server/aws/**"
   - "src/server/receipts/**"
   - "src/server/transactions/transaction-reconcile.service.ts"
+  - "src/server/**/*.worker.module.ts"
   - "infrastructure/**"
 ---
 
@@ -13,3 +14,4 @@ paths:
 - **No default credential chain.** `@ai-sdk/amazon-bedrock` reads only `AWS_ACCESS_KEY_ID/SECRET/SESSION_TOKEN` or the `credentialProvider` we pass. On Vercel that is the OIDC → `AWS_ROLE_ARN` exchange (`src/server/aws/credentials.ts`, gated on `VERCEL`, not on `VERCEL_OIDC_TOKEN`). Locally run `assume <profile>` first — `AWS_PROFILE` alone does nothing.
 - **Payload caps are Bedrock's.** Converse: 3.75 MB per image, 4.5 MB per document, 100 PDF pages. Uploads accept 10 MB (`MAX_UPLOAD_BYTES` in `receipts.service.ts`), so `receipt-extraction.service.ts` refuses oversize bytes before the call with a "too large" message. Keep that guard in step with any change to the upload limit.
 - **Receipts tier stays provider-agnostic.** `ReceiptExtractionService` takes an injected `languageModel: LanguageModel` dep; the Bedrock provider (`bedrock(env.BEDROCK_RECEIPT_MODEL)`) is bound once in `src/server/inngest/functions.ts`. Don't import `~/server/aws/bedrock` anywhere under `src/server/receipts/` — the tests construct the service with a stub model and import it without env.
+- **Only a worker module imports `~/server/aws/`** (`*.worker.module.ts`, adr033). `architecture.test.ts` rule 10 enforces it, so the AWS SDK stays out of the tRPC and route bundles. `src/server/aws/` may import its own files.

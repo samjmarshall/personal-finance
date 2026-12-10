@@ -15,7 +15,7 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
 	return {
 		db,
 		session,
-		services,
+		services: services(),
 		...opts,
 	};
 };
