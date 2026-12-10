@@ -7,7 +7,7 @@ paths:
   - "drizzle.config.ts"
 ---
 
-# Server architecture (adr004 / adr005 / adr002)
+# Server architecture (adr004 / adr005 / adr002 / adr033)
 
 [adr004](../../docs/adr/adr004-domain-oriented-3-tier-server-architecture.md)
 is executed as a **class-based** controller / service / repository 3-tier, one
@@ -30,7 +30,8 @@ its own change — never refactor a router toward 3-tier inside a feature diff.
 | `<domain>.service.ts`               | application  | Business rules. Small public methods, one job each; private helpers for the steps. Domain constants, size caps, member-facing error copy live here.                  | `repository` + adapter interfaces; `logger: Logger` |
 | `<domain>.repository.ts`            | data         | Drizzle only. Intent-named methods (`findUnsent`, `markDuplicate`, `saveExtraction`) with the status transition inside. Throws; no logging, no try/catch.           | `db`                               |
 | `<domain>.<adapter>.ts`             | adapter      | One external system behind an interface — `email.mailbox.ts` (Resend reads). Interface + impl in the same file. A provider adapter shared across domains lives in its own top-level infra folder instead (`src/server/blob-store/` for Vercel Blob, `src/server/aws/`), not under a domain. The AI model is not an adapter file: `ReceiptExtractionService` takes the AI SDK `LanguageModel` as its `languageModel` dep and calls `generateObject` itself (see `bedrock-invocation.md`). | the SDK it wraps                   |
-| `<domain>.module.ts`                | composition  | Optional. Add only when a **second** consumer needs the same service instance; until then the composition root does the `new` calls. Each exports one instance: `outbox.module.ts`, `categories.module.ts`, `expenses.module.ts`, `transactions.module.ts`, `duplicate-apply.module.ts`, `balances.module.ts`, `receipts.module.ts`, `auth/members.module.ts`, `allowed-senders/allowed-senders.module.ts`. | —                                  |
+| `<domain>.module.ts`                | composition  | One per domain ([adr033](../../docs/adr/adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md), rule 12): `export const <domain>Module = once(() => ({ … }))` (`src/lib/once.ts`). The returned object is the domain's public API. Keys: `service`, other services by name (`duplicateApply`), `http` (HTTP controller), `functions` (Inngest functions). Repositories and adapters are built inside, never returned. Reads `~/env` inside `once()`, never at import, and never throws: an unset optional integration gives `null` (`http: null`) and the caller decides. | other modules                      |
+| `<domain>.worker.module.ts`         | composition  | Only for deps the Inngest worker alone needs (Bedrock, Redbark). Same shape; returns `functions` and any worker-only service (`reconcile`). Builds its own repository, since a module never returns one. Imported only by `functions.ts` or another worker module (rule 9); the only importer of `~/server/aws/` (rule 10). | other modules, `~/server/aws/`     |
 | `src/server/observability/`         | shared adapter | Shared observability provider, split OTel API vs SDK. API side (tiers may import): `logging/` (`Logger` port + `OtelLogger`), `tracing/` (`withSpan`, baggage, trace id, trace carrier), `errors/` (`captureException`, `reportError`, thrown-value helpers). SDK side: `sdk/` (boot `otel.ts`, sampler, `SpanAttributeProcessor`, prompt redaction, flush) — imported only by `instrumentation.ts`, route roots (`withFlush`) and test harnesses, never a tier. Framework adapters live with their consumer (`TracingMiddleware` in `src/server/inngest/middleware.ts`). Like `blob-store/` — lives outside any domain. | OTel SDK + PostHog SDKs            |
 
 A domain with no tables, such as `cashflow/`, has no repository: its service
@@ -63,28 +64,39 @@ an id.
 - **Deps are objects, not functions.** Deps are objects with methods
   (`blobStore.read`, `mailbox.download`), never bare `fn` fields. No `make*()`
   factories that build a tier from closures — use a class. A provider SDK object
-  (`languageModel: LanguageModel`) counts as an object dep; bind it in the
-  composition root only.
+  (`languageModel: LanguageModel`) counts as an object dep; bind it in a worker
+  module only.
+- **Calls between domains.** Sync: the caller types the dep as
+  `Pick<OtherService, …>` and gets it from the other domain's module. It may
+  `import type` from any of that domain's files except `*.schema.ts` and
+  `*.repository.ts`; a value import goes through its `*.module.ts` (rule 11; the
+  better-auth instance and `root.ts` → `*.trpc.controller` excepted). Async: an
+  outbox event in the write's transaction (adr002). Never another domain's
+  repository, schema or tables (adr022).
 - **`with*()` wrappers are allowed.** A stateless wrapper that takes a function and
   runs or wraps it, unchanged in signature (`withSpan`, `withFlush`, `withRetry`), adds
   cross-cutting behavior around a call; it is not a dep. Keep it generic and
   domain-free, and put it in a shared module (`observability/`, `lib/`).
-- **Composition roots.** `src/server/api/services.ts` is the tRPC root: it builds
-  each service once at module load, and `createTRPCContext` (`src/server/api/context.ts`)
-  attaches them as `ctx.services`. No service may throw on a missing env var, because
-  the build loads that file. Services hold no per-request state: session values go in
-  as `memberId` arguments, and only to methods that read them. A `*.module.ts` exists
-  only when two or more composition roots (or another module) need the same instance;
-  `services.ts` imports those shared instances instead of building them.
-- **Worker root is `src/server/inngest/functions.ts`.** Real
-  `db`, `inngest`, and provider SDKs (Bedrock via `~/env`) are touched only there —
-  see `bedrock-invocation.md`. A controller exposes `get functions()`; the root
-  spreads them into the array served by `src/app/api/inngest/route.ts`.
-- **An HTTP route file is its own composition root.** `route.ts` reads the env
-  (500 when unset), builds the tiers lazily on first request in a `compose()`
-  memo, and each route method (`GET` / `POST`) returns one controller call
-  (`controller.handle(request)`). The controller uses plain
+- **Composition roots.** `src/server/api/services.ts` is the tRPC root:
+  `services = once(() => ({ … }))`, built from module calls, and
+  `createTRPCContext` (`src/server/api/context.ts`) attaches `services()` as
+  `ctx.services`. Module factories never throw, so the build can load any root.
+  Tiers (`*.service.ts`, `*.repository.ts`, `*.controller.ts`) never import
+  `~/env`: values arrive as deps (rule 8). Services hold no per-request state:
+  session values go in as `memberId` arguments, and only to methods that read them.
+- **Worker root is `src/server/inngest/functions.ts`.** It spreads each module's
+  or worker module's `functions` into the array served by
+  `src/app/api/inngest/route.ts`. Building at import is safe because factories
+  never throw. Bedrock binds in a worker module — see `bedrock-invocation.md`.
+  A controller exposes `get functions()`.
+- **An HTTP route file is a composition root.** Each route method is one module
+  call: `withFlush((request: Request) => receiptsModule().http.upload(request))`.
+  No `compose()` memo and no env read: a module with an unset integration returns
+  `http: null`, and the route answers 500. The controller uses plain
   `Request` / `Response`, never `NextResponse`, so it tests without Next.
+- **Rollout (adr033).** Roots and modules not yet migrated keep the old shape
+  (bare instances built at import, inline builds, `compose()` memos).
+  `architecture.test.ts`'s `TODO` lists each gap and only shrinks.
 - **Every route method is `export const <M> = withFlush(…)`**, health and
   library handlers included (`withFlush(handlers.GET)`), so telemetry drains
   before the lambda freezes (adr015). No `export function GET`, no
@@ -169,12 +181,19 @@ Split on real pain, not in advance.
   with `Partial<XService>` fakes. No `vi.mock`, no `ctx.db`. Assert each procedure
   calls its method with the parsed input, and that a thrown domain error maps to its
   tRPC code through the real middleware.
-- `src/server/architecture.test.ts` — enforces the adr022 import rules and rule 7
-  (route methods wrapped in `withFlush`). Its `TODO` list of known violations only
-  shrinks: delete an entry when its migration lands.
-- `route.test.ts` — mock the tier modules and `sdk/flush` with `flush.fake`;
-  assert only the root's job (env gate, built once, delegates to its controller
-  method, one flush per request).
+- `src/server/architecture.test.ts` — enforces the adr022 / adr033 import rules:
+  7 (route methods wrapped in `withFlush`), 8 (tiers never import `~/env`),
+  9 (a worker module is imported only by `functions.ts` or a worker module),
+  10 (only a worker module imports `~/server/aws/`), 11 (another domain only
+  through its module, or `import type`), 12 (every domain has a module). Its
+  `TODO` list of known violations only shrinks: delete an entry when its
+  migration lands.
+- `src/server/modules.smoke.test.ts` — builds every module (its `MODULES` table),
+  `services()` and `functions` under an empty env and with every optional
+  integration set. Never queries. A new module adds its row.
+- `route.test.ts` — mock the domain's module (`{ receiptsModule: () => ({ http }) }`)
+  and `sdk/flush` with `flush.fake`; assert only the root's job (delegates to the
+  module's controller method, one flush per request).
 - `src/server/inngest/registry-golden.test.ts` builds every controller with the spy
   client and pins ids + triggers.
 

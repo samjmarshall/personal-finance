@@ -1,7 +1,7 @@
 ---
-Status: 'Proposed'
+Status: 'Accepted'
 Deciders: 'Sam Marshall'
-Date: '2026-11-10'
+Date: '2026-12-10'
 # prettier-ignore
 ---
 
@@ -53,7 +53,7 @@ Chosen option: "2. One lazy module per domain, plus a worker module for worker-o
 
 Specifics that bind:
 
-- **`once()`.** `src/lib/once.ts`: `once<T>(build: () => T): () => T` builds on the first call and caches.
+- **`once()`.** `src/lib/once.ts`: `once<T>(build: () => T): () => T` builds on the first call and caches. A throw caches nothing, so the next call retries.
 - **Module shape.** `<domain>.module.ts` exports `<domain>Module = once(() => ({ … }))`. The returned object is the domain's public API. Keys: `service` (the main service), other services by name (`duplicateApply`, `reconcile`), `http` (the HTTP controller), `functions` (Inngest functions). Repositories and adapters are built inside and never returned.
 - **Worker module.** `<domain>.worker.module.ts` exists only for deps the Inngest worker alone needs (Bedrock, Redbark). Only `functions.ts` or another worker module imports it. Only a worker module imports `~/server/aws/`.
 - **Controllers live with their service.** A controller is built in the module of the service it calls. Inngest controllers follow: outbox and transactions in the normal module, receipts and cdr in the worker module.
@@ -62,13 +62,13 @@ Specifics that bind:
 - **Roots.** `services.ts` is `services = once(() => ({ … }))` and `Services = ReturnType<typeof services>`. `functions.ts` builds its array at import, which is safe because factories never throw. A `route.ts` method is one call: `withFlush((r: Request) => receiptsModule().http.upload(r))`. The `compose()` memos go.
 - **Not modules.** `db`, the `inngest` client, the better-auth instance and the logger factory belong to no domain.
 - **Calls between modules.** Sync: the caller types the dep as `Pick<OtherService, …>`. It may `import type` from any file of the other domain but its `*.schema.ts` and `*.repository.ts`: types erase, so there is no runtime link (`receipts.http.controller.ts` types its `sessions` dep from `auth/session-reader.ts`). Async: an outbox event in the same transaction as the write ([adr002](adr002-canonical-postgres-store-transactional-outbox.md)). Never another domain's repository, schema or tables ([adr022](adr022-cross-domain-data-through-the-owning-service.md)). No event bus, no mediator.
-- **Enforcement.** `src/server/architecture.test.ts` gains: only roots (`services.ts`, `functions.ts`, `route.ts`, `*.module.ts`) import a module; tiers never import `~/env`; only `functions.ts` or a worker module imports a worker module; only a worker module imports `~/server/aws/`; a value import from another domain goes only through its `*.module.ts`, and nothing imports another domain's `*.schema.ts` or `*.repository.ts` (schema-to-schema foreign keys excepted, per adr022). Every domain has a `*.module.ts`. Biome `suspicious/noImportCycles` is on. A domain is any `src/server/<x>/` folder holding a `*.service.ts`, so a domain that skips its module is still guarded, and fails the module rule.
+- **Enforcement.** `src/server/architecture.test.ts` gains: only roots (`services.ts`, `functions.ts`, `route.ts`, `*.module.ts`) import a module; tiers never import `~/env`; only `functions.ts` or a worker module imports a worker module; only a worker module imports `~/server/aws/`; a value import from another domain goes only through its `*.module.ts`, and nothing imports another domain's `*.schema.ts` or `*.repository.ts` (schema-to-schema foreign keys excepted, per adr022). Two value imports skip the module: the better-auth instance (`~/server/auth`, `~/server/auth/server`), and `root.ts` merging each domain's `*.trpc.controller`. Every domain has a `*.module.ts`. Biome `suspicious/noImportCycles` is on. A domain is any `src/server/<x>/` folder holding a `*.service.ts`, so a domain that skips its module is still guarded, and fails the module rule.
 - **Tests.** Unit tests are unchanged. Module factories take no `overrides` argument. `route.test.ts` mocks the module, not the tier classes. A new `src/server/modules.smoke.test.ts` calls every module factory, `services()` and `functions`, asserts each builds and returns its keys, and checks the `functions` ids against `registry-golden.test.ts`. It never queries. It runs twice: with an empty env (every optional integration `null`) and with every optional integration set to well-formed fakes, so both branches build. Keys an SDK parses in its constructor get a format check in `src/env.ts`, so a malformed key fails at startup, not inside a factory.
 - **Rollout.** A first PR adds `once()`, the rules, `noImportCycles`, the smoke test and a shrink-only `TODO` of every unmigrated file. Then one PR per domain, leaves first; each deletes its `TODO` lines.
 
 ### Positive Consequences
 
-- **The duplication goes.** `DrizzleCdrRepository` is built once, the three receipts routes share one `ReceiptsHttpController`, and the 12 repeated logger and repository builds collapse into their modules.
+- **The duplication goes.** Each `DrizzleCdrRepository` / `DrizzleTransactionsRepository` build sits in its domain's module and worker module, not in a root. A worker module builds its own repository because modules never return one. The three receipts routes share one `ReceiptsHttpController`, and the 12 repeated logger and repository builds collapse into their modules.
 - **A domain's API is one object.** `receiptsModule()` lists what other code may use; the rest is private by construction and by test.
 - **Web bundles stay light.** The AWS SDK is reachable only from worker modules, and a rule fails the build if that slips.
 - **Builds stop depending on env at import.** Nothing is built until first use, and `functions.ts`'s eager build is safe because factories never throw.

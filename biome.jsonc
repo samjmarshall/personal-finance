@@ -64,6 +64,11 @@
 					}
 				}
 			},
+			"suspicious": {
+				// adr033: modules call each other's factories, so a cycle between
+				// two would recurse forever inside once().
+				"noImportCycles": "error"
+			},
 			"nursery": {
 				"useTailwindSortedClasses": {
 					"level": "warn",

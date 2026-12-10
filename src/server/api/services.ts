@@ -1,3 +1,4 @@
+import { once } from "~/lib/once";
 import { allowedSendersService } from "~/server/allowed-senders/allowed-senders.module";
 import { balancesService } from "~/server/balances/balances.module";
 import { CashflowService } from "~/server/cashflow/cashflow.service";
@@ -15,36 +16,36 @@ import { SettingsService } from "~/server/settings/settings.service";
 import { duplicateApplyService } from "~/server/transactions/duplicate-apply.module";
 import { transactionsService } from "~/server/transactions/transactions.module";
 
-const income = new IncomeService({
-	repository: new DrizzleIncomeRepository({ db }),
-});
+// Built on first use; module factories never throw (adr033).
+export const services = once(() => {
+	const income = new IncomeService({
+		repository: new DrizzleIncomeRepository({ db }),
+	});
+	const settings = new SettingsService({
+		repository: new DrizzleSettingsRepository({ db }),
+	});
 
-const settings = new SettingsService({
-	repository: new DrizzleSettingsRepository({ db }),
-});
-
-// One instance per service, shared by every request. The build loads this
-// file, so no service may throw on a missing env var.
-export const services = {
-	allowedSenders: allowedSendersService,
-	balances: balancesService,
-	cashflow: new CashflowService({
-		transactions: transactionsService,
+	return {
+		allowedSenders: allowedSendersService,
+		balances: balancesService,
+		cashflow: new CashflowService({
+			transactions: transactionsService,
+			expenses: expensesService,
+			income,
+			settings,
+			balances: balancesService,
+		}),
+		categories: categoriesService,
+		cdr: new CdrService({
+			repository: new DrizzleCdrRepository({ db, outbox: outboxService }),
+		}),
+		duplicateApply: duplicateApplyService,
 		expenses: expensesService,
 		income,
+		receipts: receiptsService,
 		settings,
-		balances: balancesService,
-	}),
-	categories: categoriesService,
-	cdr: new CdrService({
-		repository: new DrizzleCdrRepository({ db, outbox: outboxService }),
-	}),
-	duplicateApply: duplicateApplyService,
-	expenses: expensesService,
-	income,
-	receipts: receiptsService,
-	settings,
-	transactions: transactionsService,
-};
+		transactions: transactionsService,
+	};
+});
 
-export type Services = typeof services;
+export type Services = ReturnType<typeof services>;

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 2 of 9
+status: Ready for Review - Phase 3 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -316,11 +316,11 @@ second build is cheap.
 
 ### Success
 
-- [ ] `make check` passes (incl. `noImportCycles`)
-- [ ] `make test` passes, the smoke test included, in both envs
-- [ ] `make build` passes
-- [ ] Each new rule's unit cases fail when its check is commented out
-- [ ] `/security-review` (adds `src/lib/once.ts`)
+- [x] `make check` passes (incl. `noImportCycles`)
+- [x] `make test` passes, the smoke test included, in both envs
+- [x] `make build` passes
+- [x] Each new rule's unit cases fail when its check is commented out
+- [x] `/security-review` (adds `src/lib/once.ts`)
 
 ## Phase 4: Small domains — one PR per domain, in this order
 
