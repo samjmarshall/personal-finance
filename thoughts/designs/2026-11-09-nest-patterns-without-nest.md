@@ -135,8 +135,10 @@ answers.
 ## Interceptor and guard
 
 Rule 7: every HTTP method exported from `src/app/api/**/route.ts` is
-`export const <METHOD> = withFlush(…)`. The test fails on `export async function GET`, on a
-destructured export, and on any `export const <METHOD> =` not followed by `withFlush(`.
+`export const <METHOD> = withFlush(…)`, the one allowed shape. The test fails on
+`export async function GET`, on a destructured export, on a re-export (`export { x as GET }`), and
+on any `export const <METHOD> =` not followed by `withFlush(`. It scans every `route.ts` and
+ignores `EXEMPT`, which is for the data-access rules (health is exempt there, not here).
 
 | Route | Today | Change |
 |---|---|---|
@@ -144,6 +146,7 @@ destructured export, and on any `export const <METHOD> =` not followed by `withF
 | `receipts/[id]/html` | same | same |
 | `health` | same | same; `connection()` + `select 1` stay inside |
 | `auth/[...all]` | `export const { GET, POST } = toNextJsHandler(…)` | `const handlers = toNextJsHandler(…)`, wrap each, as `inngest/route.ts` does |
+| `trpc/[trpc]` | `const handler = withFlush(…)`; `export { handler as GET, handler as POST }` | unwrapped `handler`; `export const GET = withFlush(handler)`, same for `POST` |
 
 Guard: the session check stays in `ReceiptsHttpController.signedIn()`, shared by its 3 routes.
 tRPC has `protectedProcedure`.
@@ -181,8 +184,14 @@ export const receiptsModule = once(() => {
   returned.
 - Export keys: `service` (main service); other services by name (`duplicateApply`,
   `reconcile`); `http` (HTTP controller); `functions` (Inngest functions).
-- The module builds its loggers as `{ domain, component: <tier> }`. The 3 receipts routes now share
-  `component: "http"`; span names and Next's route span tell them apart.
+- The module builds its loggers as `{ domain, component }`, where `component` names the object
+  that logs, unique within the domain:
+  - the domain's main service and its controllers: the tier (`service`, `http`, `trpc`,
+    `inngest`);
+  - any other service: its short name. `apply`, `reconcile` and `sync` stay; receipt extraction
+    moves from `service` to `extraction`.
+  - The 3 receipts routes now share `component: "http"`; span names and Next's route span tell
+    them apart.
 
 | Module | Exports |
 |---|---|
@@ -216,7 +225,9 @@ belong to no domain.
 ## Config
 
 - One `src/env.ts` (t3-env + Zod), validated when `next.config.ts` loads. A bad env stops
-  startup.
+  startup. It exists today; the work is moving the reads into modules.
+- Keys an SDK parses in its constructor get a format check in the schema (e.g. the Svix
+  `whsec_` prefix), so a malformed key fails at startup, not inside a factory.
 - Modules read `env` inside `once()`, never at import.
 - Module factories never throw. This replaces the "no service may throw on a missing env var"
   note in `services.ts`, and keeps the eager Inngest root safe at build.
@@ -232,8 +243,8 @@ belong to no domain.
 ## Calls between modules
 
 - Sync, when the caller needs the answer now: type the dep as `Pick<OtherService, "a" | "b">`,
-  a narrow interface the caller owns. `import type` from another domain's `*.service.ts` is
-  allowed.
+  a narrow interface the caller owns. `import type` from another domain is allowed from any file
+  but its `*.schema.ts` and `*.repository.ts` (types erase, so no runtime link).
 - Async, when the work is slow, may fail, or says "this happened": an outbox event committed in
   the same transaction as the write (adr002).
 - Never reach another domain's repository, schema or tables (adr022, rules 1 and 11). No event
@@ -263,17 +274,24 @@ or runs elsewhere (the worker). No use-case classes up front.
 | 8 | a service, repository or controller imports `~/env` | new |
 | 9 | `*.worker.module.ts` imported by anything but `functions.ts` or another worker module | new |
 | 10 | `~/server/aws/` imported outside `*.worker.module.ts` | new; replaces the bedrock-invocation rule |
-| 11 | crossing into another domain other than its `*.module.ts` or `import type` from its `*.service.ts` | new |
-| — | import cycles | Biome `suspicious/noImportCycles` (skips `import type` by default) |
+| 11 | a value import from another domain other than its `*.module.ts`, or any import of its `*.schema.ts` / `*.repository.ts` | new |
+| 12 | a domain has no `*.module.ts` | new; first `TODO`: cashflow, cdr, email, income, settings |
+| — | import cycles | Biome `suspicious/noImportCycles` (skips `import type` by default); a 2026-11-10 run on Biome 2.6.4 found none in `src` |
 
-A domain is any `src/server/<x>/` folder holding a `*.module.ts`.
+A domain is any `src/server/<x>/` folder holding a `*.service.ts`. Today that is exactly the 13
+domains; the infra folders (`api`, `aws`, `blob-store`, `db`, `errors`, `inngest`,
+`observability`) hold none. Keying on the module instead would leave unmigrated domains, and any
+new folder that skips its module, unguarded by rule 11. One naming exception: the
+members domain lives in `auth/` beside the better-auth infra, as `auth/members.module.ts` →
+`membersModule()`, so callers see the glossary word.
 
 Rule 11 exceptions:
 
 - `*.schema.ts` → `*.schema.ts` for foreign keys, and `db/index.ts` merging schemas (adr022).
 - `api/root.ts` → `*.trpc.controller.ts`, which mounts the tRPC routers.
 - The better-auth instance (`~/server/auth`, `~/server/auth/server`) is shared infra, like `db`.
-- `BetterAuthSessionReader` moves behind `membersModule().sessions`.
+- `BetterAuthSessionReader` moves behind `membersModule().sessions`. Its `SessionReader` interface
+  stays in `auth/session-reader.ts`; `receipts.http.controller.ts` keeps its `import type`.
 
 ## Testing
 
@@ -285,6 +303,12 @@ Rule 11 exceptions:
   - asserts each builds without throwing and returns the expected keys
   - asserts the `functions` ids match `registry-golden.test.ts`
   - never queries; postgres-js connects on the first query
+  - runs twice: with an empty env (Vitest's `SKIP_ENV_VALIDATION` leaves every value `undefined`,
+    so optional integrations are `null`), and with every optional integration set to well-formed
+    fakes (`vi.stubEnv` + `vi.resetModules()` + dynamic import, since `~/env` is read at import),
+    so the non-null branches (Svix verifier, Resend mailbox, Redbark client) build too
+  - a spike on 2026-11-10 imported today's `services.ts` and `functions.ts` under an empty env
+    without throwing
 - `route.test.ts` mocks the module (`receiptsModule: () => ({ http: fake })`), not the tier
   classes.
 - No `once()` reset helper. Vitest isolates each test file.
@@ -294,12 +318,12 @@ Rule 11 exceptions:
 | Track | PRs |
 |---|---|
 | 1. Errors | 1: `DomainError` + `kind`, both maps, `UnauthorizedError` |
-| 2. Interceptor | 1: rule 7, wrap image, html, health and auth |
+| 2. Interceptor | 1: rule 7, wrap image, html, health and auth, reshape trpc |
 | 3. Modules | a first PR, then 1 per domain |
 
 Track 3:
 
-- First PR: `once()`, the rule 5 root list, rules 8–11, Biome `noImportCycles`, the smoke test and
+- First PR: `once()`, the rule 5 root list, rules 8–12, Biome `noImportCycles`, the smoke test and
   the doc changes. Every unmigrated file goes into `TODO`.
 - Then one PR per domain, in order:
   1. outbox, categories, members (+ `sessions`), allowed-senders, balances, expenses, settings,
@@ -315,10 +339,14 @@ Track 3:
 
 Doc changes:
 
-- adr004: "every domain has a module" replaces "add one only when a second consumer needs it".
-  Record why no Nest packages and the tooling findings.
+- adr033 (Proposed; Accepted when track 3's first PR merges) records the module rule, why no Nest
+  packages, and the tooling findings. adr004 keeps its text; its module bullet gets a "Replaced by
+  adr033" tag and a Links line.
 - `.claude/rules/server-architecture.md`: module and worker-module rows in the tier table,
-  `once()`, rules 7–11, the smoke test, `route.test.ts` mocking the module, no `compose()` memo.
+  `once()`, rules 7–12, the smoke test, `route.test.ts` mocking the module, no `compose()` memo.
+  Errors section (track 1): `DomainError` + `kind`, the two maps, `UnauthorizedError`, "a new kind
+  fails the typecheck until both maps cover it", and the four errors that are not domain errors.
+  No ADR: one base class and two maps, cheap to undo.
 - `.claude/rules/bedrock-invocation.md`: only `*.worker.module.ts` imports `~/server/aws/`.
 
 ## When to revisit
@@ -333,6 +361,7 @@ Doc changes:
 | Nest packages | Nest ships TC39 decorators (nestjs#11414) and a pipeline without its HTTP layer, and the TS 7.1 API restores the tooling |
 | `<domain>.contracts.ts` | the same `Pick` slice repeats across many callers |
 | Events first | sync cross-domain calls cause failures or latency |
+| `src/server/members/` | Members gain writes of their own (e.g. Household scoping); `auth/` then becomes infra only |
 
 ## Sources
 
@@ -349,15 +378,6 @@ Doc changes:
 - Spring Modulith and NestJS docs, domain-driven-hexagon, brocoders, Gauzy (from the research
   passes)
 
-## ADR Candidates
+## Related ADRs
 
-Run `/domain-model thoughts/designs/2026-11-09-nest-patterns-without-nest.md` to capture these as
-Proposed ADRs.
-
-- **Every domain owns a lazy module; worker-only deps live in worker modules; no Nest packages.**
-  Revises adr004's module rule. Passes: touches every domain and root (hard to reverse), a reader
-  would ask "why not Nest?" or "why two modules?" (surprising), and it beat strict per-domain,
-  per-service and Nest options (real trade-off).
-- **`DomainError` carries a `kind`, mapped by one complete record per transport.** Passes: sets
-  the error contract every service and transport depends on, a reader would ask why errors don't
-  map by class, and it beat `instanceof` chains and a shared map.
+- [adr033](../../docs/adr/adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md) — every domain owns a lazy module; worker-only deps live in worker modules; no Nest packages
