@@ -13,6 +13,7 @@ const RULES = {
 	4: "the relational db.query API reaches every domain's tables",
 	5: "a non-composition-root imports a shared module instance",
 	6: "a file outside src/server/blob-store/ imports @vercel/blob",
+	7: "a route method is not wrapped in withFlush",
 } as const;
 
 type Rule = keyof typeof RULES;
@@ -142,6 +143,44 @@ function violationsIn(file: string, source: string): Violation[] {
 	return found;
 }
 
+// adr015: a lambda can freeze before telemetry ships, so every route method drains
+// it. A wrapped export is the one shape checkable from text.
+const ROUTE_METHOD = "GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS";
+// A type annotation may hold `=>`, so only a bare `=` ends it. A star re-export
+// can hide any method, so it is always flagged.
+const UNWRAPPED_METHOD = new RegExp(
+	`export\\s+(?:async\\s+)?function\\s+(${ROUTE_METHOD})\\b` +
+		`|export\\s+(?:const|let|var)\\s+(${ROUTE_METHOD})\\b\\s*(?::(?:=>|[^=])*?)?=(?!>)(?!\\s*withFlush\\()` +
+		"|export\\s+\\*",
+	"g",
+);
+// Also catches destructured and list exports, re-exports too.
+const EXPORT_LIST = /export\s+(?:const\s*)?\{([^}]*)\}/g;
+const METHOD_NAME = new RegExp(`\\b(?:${ROUTE_METHOD})\\b`, "g");
+
+function unwrappedRouteMethods(file: string, source: string): Violation[] {
+	const found: Violation[] = [];
+
+	for (const { 0: text, 1: fn, 2: name, index } of source.matchAll(
+		UNWRAPPED_METHOD,
+	)) {
+		const method = fn ?? name ?? "*";
+		const at = index + text.indexOf(method, text.indexOf(" "));
+		found.push({ rule: 7, file, line: lineAt(source, at), specifier: method });
+	}
+
+	for (const { 1: list = "", index } of source.matchAll(EXPORT_LIST)) {
+		const listStart = index + source.slice(index).indexOf("{") + 1;
+
+		for (const { 0: method, index: offset } of list.matchAll(METHOD_NAME)) {
+			const line = lineAt(source, listStart + offset);
+			found.push({ rule: 7, file, line, specifier: method });
+		}
+	}
+
+	return found;
+}
+
 const keyOf = (v: Violation) => `${v.rule} ${v.file} → ${v.specifier}`;
 
 // Schema files import each other for foreign keys, which adr022 allows.
@@ -151,13 +190,23 @@ const scanned = globSync("src/{server,app}/**/*.{ts,tsx}").filter(
 		!file.endsWith(".schema.ts") &&
 		!EXEMPT.includes(file),
 );
-const violations = scanned.flatMap((file) =>
-	violationsIn(file, readFileSync(file, "utf8")),
-);
+// Import-rule exemptions don't apply here: every route flushes, health too.
+const routes = globSync("src/app/**/route.ts");
+const violations = [
+	...scanned.flatMap((file) => violationsIn(file, readFileSync(file, "utf8"))),
+	...routes.flatMap((file) =>
+		unwrappedRouteMethods(file, readFileSync(file, "utf8")),
+	),
+];
 
 describe("architecture (adr022)", () => {
 	it("scans the server and app trees", () => {
 		expect(scanned.length).toBeGreaterThan(100);
+	});
+
+	it("scans every api route for rule 7, health included", () => {
+		expect(routes).toContain("src/app/api/health/route.ts");
+		expect(routes.length).toBeGreaterThanOrEqual(8);
 	});
 
 	it("keeps every exempt path on disk", () => {
@@ -283,6 +332,77 @@ describe("architecture (adr022)", () => {
 					'import { upload } from "@vercel/blob/client";',
 				),
 			).toEqual([]);
+		});
+
+		describe("rule 7: route methods", () => {
+			const file = "src/app/api/x/route.ts";
+			const methodsIn = (source: string) =>
+				unwrappedRouteMethods(file, source).map((v) => v.specifier);
+
+			it("allows a method wrapped in withFlush", () => {
+				expect(
+					methodsIn("export const GET = withFlush(handlers.GET);"),
+				).toEqual([]);
+				expect(
+					methodsIn("export const POST = withFlush(\n\tasync () => x,\n);"),
+				).toEqual([]);
+			});
+
+			it("flags a function declaration", () => {
+				expect(methodsIn("export async function GET() {}")).toEqual(["GET"]);
+				expect(methodsIn("export function DELETE() {}")).toEqual(["DELETE"]);
+			});
+
+			it("flags a destructured export", () => {
+				expect(
+					methodsIn("export const { GET, POST } = toNextJsHandler(x);"),
+				).toEqual(["GET", "POST"]);
+			});
+
+			it("flags an export list, aliased or re-exported", () => {
+				expect(methodsIn("export { handler as GET };")).toEqual(["GET"]);
+				expect(methodsIn('export { PUT } from "./other";')).toEqual(["PUT"]);
+			});
+
+			it("flags a const not bound to withFlush", () => {
+				expect(methodsIn("export const POST = handler;")).toEqual(["POST"]);
+				expect(methodsIn("export const GET = other(withFlush(h));")).toEqual([
+					"GET",
+				]);
+			});
+
+			it("reads past a type annotation", () => {
+				expect(methodsIn("export const GET: Handler = handler;")).toEqual([
+					"GET",
+				]);
+				expect(
+					methodsIn(
+						"export const GET: (r: Request) => Promise<Response> = withFlush(h);",
+					),
+				).toEqual([]);
+			});
+
+			it("flags let and var", () => {
+				expect(methodsIn("export let POST = handler;")).toEqual(["POST"]);
+				expect(methodsIn("export var GET = handler;")).toEqual(["GET"]);
+			});
+
+			it("flags a star re-export", () => {
+				expect(methodsIn('export * from "./other";')).toEqual(["*"]);
+			});
+
+			it("ignores route config exports", () => {
+				expect(methodsIn("export const maxDuration = 300;")).toEqual([]);
+				expect(methodsIn('export const dynamic = "force-dynamic";')).toEqual(
+					[],
+				);
+			});
+
+			it("reports the method's line", () => {
+				expect(
+					unwrappedRouteMethods(file, "\nexport {\n\th as GET,\n};"),
+				).toMatchObject([{ rule: 7, line: 3, specifier: "GET" }]);
+			});
 		});
 	});
 });

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 1 of 9
+status: Validated - Phase 2 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -43,7 +43,7 @@ map per transport, `withFlush` on every route (the interceptor), and one lazy mo
   `src/server/api/test-caller.ts:4,11` types fakes from `Services`.
 - **Enforcement.** `src/server/architecture.test.ts` has rules 1–6 (`:9-16`), roots
   (`:27-30`), `EXEMPT` (`:32-37`), an empty shrink-only `TODO` (`:40`), `isCompositionRoot`
-  (`:62-65`), rule 2 (`:88-94`) and its unit case (`:201-205`). Biome 2.6.4 is installed;
+  (`:62-65`), rule 2 (`:88-94`) and its unit case (`:247-251`). Biome 2.6.4 is installed;
   `biome.jsonc:44-73` sets no `suspicious` rules. `suspicious.noImportCycles` exists in its schema.
 - **Env.** `src/env.ts:136` `RESEND_WEBHOOK_SECRET: requiredInProd(z.string())`. Vitest sets
   `SKIP_ENV_VALIDATION=1` and `unstubEnvs: true` (`vitest.config.ts:10,13`).
@@ -189,11 +189,11 @@ second build is cheap.
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes, and its route table still lists `/api/health` as dynamic (ƒ)
-- [ ] Rule 7 reports no violations, and `TODO` stays empty
-- [ ] `/security-review` (touches `src/app/api/auth/**`)
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes, and its route table still lists `/api/health` as dynamic (ƒ)
+- [x] Rule 7 reports no violations, and `TODO` stays empty
+- [x] `/security-review` (touches `src/app/api/auth/**`)
 
 ## Phase 3: Module groundwork — `once()`, rules 8–12, smoke test, docs
 
@@ -204,8 +204,9 @@ second build is cheap.
   nothing.
 - `src/lib/once.test.ts` — tests that `build` is never called at definition, runs once across
   calls and returns the same reference, and that after a throw the next call builds again.
-- `src/server/api/services.ts` — becomes `export const services = once(() => ({ … }))`, with the
-  same 11 keys and the inline income/settings builds moved inside, plus
+- `src/server/api/services.ts` — becomes `export const services = once(() => { … })` with a block
+  body: `const income` / `const settings` are built once inside, then shared by the `cashflow`,
+  `income` and `settings` keys (today `:18-24,35-36,44-46`), and it returns the same 11 keys. Plus
   `export type Services = ReturnType<typeof services>`. Replace the `:26-27` comment with "Built on
   first use; module factories never throw (adr033)".
 - `src/server/api/context.ts:18` — `services: services()`. `test-caller.ts:4,11` needs no change
@@ -214,7 +215,7 @@ second build is cheap.
   - `DOMAINS` = folders of `globSync("src/server/*/*.service.ts")`, asserted to equal the 13
     domains (allowed-senders, auth, balances, cashflow, categories, cdr, email, expenses, income,
     outbox, receipts, settings, transactions).
-  - Delete rule 2 (`:88-94`). Rule 11 covers it. Convert its unit case (`:201-205`) to rule 11.
+  - Delete rule 2 (`:88-94`). Rule 11 covers it. Convert its unit case (`:247-251`) to rule 11.
     `functions.ts` → `outbox.repository` is now `[11]`.
   - Rule 5 keeps `isCompositionRoot` (`:62-65`): `services.ts`, `functions.ts`, `route.ts`,
     `*.module.ts`.
@@ -227,11 +228,18 @@ second build is cheap.
     - it is a `*.schema` / `*.repository`, imported in any form;
     - it is a value import of anything but that domain's `*.module`.
 
-    A type-only import (`import type …`, or a named list where every binding is `type`) is
-    allowed. Dynamic `import()` and `export … from` count as value imports. Exceptions: target
+    Only `import type …` is allowed. A named list where every binding is `type` counts as a
+    value import: `verbatimModuleSyntax` (`tsconfig.json:11`) keeps it as `import {} from …`,
+    so the file still loads. No such import exists in `src` today. Dynamic `import()` and
+    `export … from` count as value imports. Exceptions: target
     `src/server/auth` or `src/server/auth/server` (the better-auth instance); file
     `src/server/api/root.ts` → `*.trpc.controller`. `db/index.ts` and `*.schema.ts` files are
-    already outside the scan (`:148-153`). Checked last, so existing rule numbers keep their keys.
+    already outside the scan (`:183-189`). Checked last, so existing rule numbers keep their keys.
+
+    `SPECIFIER` (`:45`) sees only the module path, so `ruleBroken` can't tell `import type`
+    from a value import. Add a `TYPE_IMPORT` regex (`import type … from "…"`, multi-line lists
+    included) and pass `ruleBroken` a `typeOnly` flag: true when a `SPECIFIER` match's offset
+    falls inside a `TYPE_IMPORT` match. Rules 1–10 ignore the flag.
   - Rule 12: a `DOMAINS` folder with no non-worker `*.module.ts`. Report as
     `{ rule: 12, file: "src/server/<d>", line: 0, specifier: "*.module.ts" }`.
   - Unit cases per rule:
@@ -240,11 +248,11 @@ second build is cheap.
       `functions.ts` and `cdr.worker.module.ts` → a worker module give `[]`.
     - Rule 10: `functions.ts` → `~/server/aws/bedrock` gives `[10]`; a worker module or
       `src/server/aws/bedrock.ts` → `./credentials` gives `[]`.
-    - Rule 11, allowed: `import type` and `{ type A, type B }` from another domain's service; a
+    - Rule 11, allowed: `import type` from another domain's service; a
       route → `*.module`; `root.ts` → `*.trpc.controller`; a page → `~/server/auth/server`;
       an infra target (`~/server/blob-store/blob-store`).
-    - Rule 11, flagged: a value import of another domain's service; `import type` of another
-      domain's repository.
+    - Rule 11, flagged: a value import of another domain's service; `{ type A, type B }` from
+      another domain's service; `import type` of another domain's repository.
   - Rename the describe to `architecture (adr022, adr033)`, and add rules 7–12 to `RULES`.
   - `TODO` gets every live violation. Rule 8 and rule 9 have none today. The expected list:
     - `10 src/server/inngest/functions.ts → ~/server/aws/bedrock`
@@ -286,7 +294,8 @@ second build is cheap.
       A comment says the list mirrors `registry-golden.test.ts`. Importing from that file would
       run its tests twice.
   - Never queries.
-- `docs/adr/adr033-…-no-nest.md`:
+- `docs/adr/adr033-…-no-nest.md` — untracked today; `git add` it in this PR, since code from here
+  on cites it:
   - `:2` Status → `'Accepted'`.
   - Reword the `:71` positive consequence: each `DrizzleCdrRepository` / `DrizzleTransactionsRepository`
     build sits in its domain's module and worker module, not in a root. A worker module builds its
@@ -415,21 +424,25 @@ Each PR follows the same steps:
   - Returns `functions: new ReceiptsInngestController({ inngest, service }).functions`.
 - `src/app/api/receipts/upload/route.ts` — `export const POST = withFlush((request: Request) => receiptsModule().http.upload(request))`.
   Delete `compose()`.
-- `src/app/api/receipts/[id]/image/route.ts`, `[id]/html/route.ts` — `withFlush(async (request, ctx) => receiptsModule().http.image(request, (await ctx.params).id))`
-  (`.html`). Delete `compose()`.
+- `src/app/api/receipts/[id]/image/route.ts`, `[id]/html/route.ts` — keep Phase 2's typed params:
+  `withFlush(async (request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> => receiptsModule().http.image(request, (await ctx.params).id))`
+  (`.html`). `withFlush` is generic, so untyped params infer as `unknown` and the call fails typecheck. Delete `compose()`.
 - The three `route.test.ts` — mock `~/server/receipts/receipts.module` as
   `{ receiptsModule: () => ({ http: fake }) }`. Assert delegation with the request (and id) plus
   one flush per call. Drop the controller-class, session-reader and logger mocks.
 - `src/app/api/receipts/inbound/route.ts:11,34` — `receiptsModule().service` (until Phase 8).
   Its test mocks `receiptsModule`.
 - `src/server/api/services.ts` — `receipts: receiptsModule().service`.
-- `src/server/inngest/functions.ts` — drop the receipts builds and the `bedrock`, `env`,
+- `src/server/inngest/functions.ts` — drop the receipts builds and the `bedrock`,
   `VercelBlobStore` and `captureException` imports. Spread `...receiptsWorkerModule().functions`.
+  Keep `env`: the cdr sync build still reads `env.REDBARK_*` (`:58-61`) until Phase 7.
 - Smoke rows: receipts `["http", "service"]`, receipts.worker `["functions"]`.
 - Clears `10 functions.ts → ~/server/aws/bedrock`, `11 functions.ts →` the three receipts
   entries, and the three routes' `→ receipts.http.controller` lines.
 - `.claude/rules/bedrock-invocation.md:15` — the receipt model is bound in
-  `receipts.worker.module.ts`.
+  `receipts.worker.module.ts`. Reword its ban ("Don't import `~/server/aws/bedrock` anywhere
+  under `src/server/receipts/`"), since that worker module sits in the folder: only
+  `*.worker.module.ts` imports it (rule 10); no other receipts file does.
 - Log `component` changes, recorded in adr033:
   - `upload-route`, `image-route` and `html-route` become `http`;
   - receipt extraction moves from `service` to `extraction`.
@@ -440,8 +453,10 @@ Each PR follows the same steps:
 - [ ] `make test` passes
 - [ ] `make build` passes
 - [ ] `grep -rn "compose()" src/app/api/receipts/upload src/app/api/receipts/\[id\]` finds nothing
-- [ ] Rule 10 has no `TODO` entry, and `grep -rn "server/aws" src --include='*.ts' | grep -v test`
-      lists only the two `*.worker.module.ts` files and `src/server/aws/` itself
+- [ ] Rule 10 has no `TODO` entry, and `grep -rn 'from "~/server/aws' src --include='*.ts' | grep -v test`
+      lists only the two `*.worker.module.ts` files (`src/server/aws/` imports its own files
+      relatively; matching on `from` skips the comments in `env.ts:34` and
+      `receipt-extraction.service.ts:241`)
 - [ ] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
       logs carry `component: "http"`
 
@@ -458,7 +473,7 @@ Each PR follows the same steps:
   - Returns `functions: new CdrInngestController({ inngest, service }).functions`.
 - `src/server/inngest/functions.ts` — final shape:
   `export const functions = [...outboxModule().functions, ...transactionsModule().functions, ...receiptsWorkerModule().functions, ...cdrWorkerModule().functions]`
-  with module imports only. Replace the header comment (`:25-29`).
+  with module imports only (drop `env` now). Replace the header comment (`:25-29`).
 - `src/server/api/services.ts` — `cdr: cdrModule().service`.
 - Smoke rows: cdr `["service"]`, cdr.worker `["functions"]`. The integrations-set env builds the
   Redbark client branch.
@@ -484,7 +499,8 @@ Each PR follows the same steps:
   - The service takes `allowedSendersModule().service`, `receiptsModule().service`,
     `ResendInboundMailbox`, `VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX })` and logger
     `{ email, service }`.
-  - The controller logger becomes `{ email, http }`, renamed from `controller`.
+  - The controller logger becomes `{ email, http }`, renamed from `controller` (recorded in
+    adr033).
 - `src/app/api/receipts/inbound/route.ts` — delete `compose()` and the env reads (`:20-62`).
   - `POST = withFlush(async (request: Request) => { const http = emailModule().http; … })`.
   - When `http` is `null`, keep the `email.route.unconfigured` error log (logger
@@ -504,6 +520,10 @@ Each PR follows the same steps:
 - [ ] `make check` passes
 - [ ] `make test` passes
 - [ ] `make build` passes with the current `.env`
+- [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` starts with `whsec_` in every environment
+      that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
+      can't catch a bad prefix; a wrong one fails the deploy build. Needs you: check the prefix
+      in the dashboard.
 - [ ] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
 - [ ] `/security-review` (touches `src/env.ts`)
 

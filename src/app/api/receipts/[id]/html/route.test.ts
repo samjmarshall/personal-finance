@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { flushAfterResponse } from "~/server/observability/sdk/flush.fake";
 
-// The route is a composition root: it builds the controller once and delegates.
-// Everything it wires is stubbed so this stays a unit over that job; the gates
-// themselves are covered by receipts.http.controller.test.ts.
+// The route only wires, delegates and flushes, so every dep is stubbed.
+// The access gates are tested in the controller's own test.
+vi.mock(
+	"~/server/observability/sdk/flush",
+	() => import("~/server/observability/sdk/flush.fake"),
+);
 vi.mock("~/server/receipts/receipts.module", () => ({
 	receiptsService: { name: "receiptsService" },
 }));
@@ -41,7 +45,7 @@ const call = (id: string) =>
 	});
 
 describe("GET /api/receipts/[id]/html", () => {
-	it("builds the controller once over the shared service, and delegates each request with its id", async () => {
+	it("builds the controller once over the shared service, and delegates and flushes each request", async () => {
 		const first = await call("3");
 		await call("4");
 
@@ -56,6 +60,7 @@ describe("GET /api/receipts/[id]/html", () => {
 			component: "html-route",
 		});
 		expect(html).toHaveBeenCalledTimes(2);
+		expect(flushAfterResponse).toHaveBeenCalledTimes(2);
 		expect(html.mock.calls[0]?.[0]).toBeInstanceOf(Request);
 		expect(html.mock.calls.map(([, id]) => id)).toEqual(["3", "4"]);
 		await expect(first.text()).resolves.toBe("ok");

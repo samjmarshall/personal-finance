@@ -43,7 +43,7 @@ const createContext = async (req: NextRequest) => {
 	});
 };
 
-const handler = withFlush((req: NextRequest) =>
+const handler = (req: NextRequest) =>
 	fetchRequestHandler({
 		endpoint: "/api/trpc",
 		req,
@@ -53,7 +53,7 @@ const handler = withFlush((req: NextRequest) =>
 		// The server span is the root, so it's the id the whole tree shares.
 		responseMeta: () => ({ headers: traceIdHeaders() }),
 		onError: reportPreProcedureError,
-	}),
-);
+	});
 
-export { handler as GET, handler as POST };
+export const GET = withFlush(handler);
+export const POST = withFlush(handler);
