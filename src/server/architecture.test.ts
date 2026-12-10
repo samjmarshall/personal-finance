@@ -146,12 +146,15 @@ function violationsIn(file: string, source: string): Violation[] {
 // adr015: a lambda can freeze before telemetry ships, so every route method drains
 // it. A wrapped export is the one shape checkable from text.
 const ROUTE_METHOD = "GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS";
+// A type annotation may hold `=>`, so only a bare `=` ends it. A star re-export
+// can hide any method, so it is always flagged.
 const UNWRAPPED_METHOD = new RegExp(
 	`export\\s+(?:async\\s+)?function\\s+(${ROUTE_METHOD})\\b` +
-		`|export\\s+const\\s+(${ROUTE_METHOD})\\s*=(?!\\s*withFlush\\()`,
+		`|export\\s+(?:const|let|var)\\s+(${ROUTE_METHOD})\\b\\s*(?::(?:=>|[^=])*?)?=(?!>)(?!\\s*withFlush\\()` +
+		"|export\\s+\\*",
 	"g",
 );
-// Covers `export const { … } =` and `export { … }`, `… from` included.
+// Also catches destructured and list exports, re-exports too.
 const EXPORT_LIST = /export\s+(?:const\s*)?\{([^}]*)\}/g;
 const METHOD_NAME = new RegExp(`\\b(?:${ROUTE_METHOD})\\b`, "g");
 
@@ -161,7 +164,7 @@ function unwrappedRouteMethods(file: string, source: string): Violation[] {
 	for (const { 0: text, 1: fn, 2: name, index } of source.matchAll(
 		UNWRAPPED_METHOD,
 	)) {
-		const method = fn ?? name ?? "";
+		const method = fn ?? name ?? "*";
 		const at = index + text.indexOf(method, text.indexOf(" "));
 		found.push({ rule: 7, file, line: lineAt(source, at), specifier: method });
 	}
@@ -187,8 +190,8 @@ const scanned = globSync("src/{server,app}/**/*.{ts,tsx}").filter(
 		!file.endsWith(".schema.ts") &&
 		!EXEMPT.includes(file),
 );
-// EXEMPT waives only the import rules: health must flush too.
-const routes = globSync("src/app/api/**/route.ts");
+// Import-rule exemptions don't apply here: every route flushes, health too.
+const routes = globSync("src/app/**/route.ts");
 const violations = [
 	...scanned.flatMap((file) => violationsIn(file, readFileSync(file, "utf8"))),
 	...routes.flatMap((file) =>
@@ -366,6 +369,26 @@ describe("architecture (adr022)", () => {
 				expect(methodsIn("export const GET = other(withFlush(h));")).toEqual([
 					"GET",
 				]);
+			});
+
+			it("reads past a type annotation", () => {
+				expect(methodsIn("export const GET: Handler = handler;")).toEqual([
+					"GET",
+				]);
+				expect(
+					methodsIn(
+						"export const GET: (r: Request) => Promise<Response> = withFlush(h);",
+					),
+				).toEqual([]);
+			});
+
+			it("flags let and var", () => {
+				expect(methodsIn("export let POST = handler;")).toEqual(["POST"]);
+				expect(methodsIn("export var GET = handler;")).toEqual(["GET"]);
+			});
+
+			it("flags a star re-export", () => {
+				expect(methodsIn('export * from "./other";')).toEqual(["*"]);
 			});
 
 			it("ignores route config exports", () => {

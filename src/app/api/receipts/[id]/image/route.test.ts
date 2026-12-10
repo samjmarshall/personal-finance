@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { flushAfterResponse } from "~/server/observability/sdk/flush.fake";
 
-// The route is a composition root: it builds the controller once, delegates, and
-// schedules the telemetry flush. Everything it wires is stubbed so this stays a
-// unit over that job; the gates themselves are covered by
-// receipts.http.controller.test.ts.
+// The route only wires, delegates and flushes, so every dep is stubbed.
+// The access gates are tested in the controller's own test.
 vi.mock(
 	"~/server/observability/sdk/flush",
 	() => import("~/server/observability/sdk/flush.fake"),
