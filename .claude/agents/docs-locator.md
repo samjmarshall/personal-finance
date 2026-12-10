@@ -39,7 +39,7 @@ Map where docs live — nothing more. Report only path-derived and frontmatter-s
 ## Docs on [topic]
 
 ### ADRs
-- `docs/adr/adr014-outbox-pattern-for-inngest-delivery.md` — ADR014 [Accepted] — Transactional outbox + post-commit send + 30s cron sweep
+- `docs/adr/adr014-outbox-pattern-for-inngest-delivery.md` — ADR014 [Accepted] — Transactional outbox + post-commit send + daily cron sweep
 - `docs/adr/adr003-hubspot-source-of-truth-for-contacts.md` — ADR003 [Superseded by ADR013] — HubSpot is the source of truth for contacts
 
 ### Feature docs
