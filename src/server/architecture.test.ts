@@ -2,10 +2,8 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// adr022: a domain's tables are reached only through its own service. adr033: a
-// domain is reached only through its module. This reads import specifiers, not
-// runtime, so two gaps stay open: raw `sql` naming a foreign table, and a table
-// re-exported through a domain `index.ts`.
+// adr022: tables only via their own service. adr033: domains only via their module.
+// Reads import text, not runtime, so it misses raw SQL on a foreign table or a barrel re-export.
 
 const RULES = {
 	1: "a service or repository imports another domain's schema",
@@ -14,9 +12,9 @@ const RULES = {
 	5: "a non-composition-root imports a shared module instance",
 	6: "a file outside src/server/blob-store/ imports @vercel/blob",
 	7: "a route method is not wrapped in withFlush",
-	8: "a service, repository or controller imports the env",
+	8: "a service, repository, controller or domain adapter imports the env",
 	9: "a file other than the worker root or a worker module imports a worker module",
-	10: "a file other than a worker module imports an AWS provider",
+	10: "a file other than a worker module imports an AWS provider, or src/server/aws/ leaks its SDK",
 	11: "a file reaches into another domain other than through its module",
 	12: "a domain has no module",
 } as const;
@@ -43,8 +41,10 @@ const DOMAINS = [
 	),
 ].sort();
 
-// The better-auth instance is the app's session gate, not a domain tier.
-const AUTH_INSTANCE = ["src/server/auth", "src/server/auth/server"];
+// The better-auth server and browser instances are the app's session gate, not domain tiers.
+const AUTH_INSTANCE = ["src/server/auth/server", "src/server/auth/client"];
+// That instance reads its own config, as the db and Inngest clients do.
+const AUTH_CONFIG = "src/server/auth/config.ts";
 
 const EXEMPT = [
 	// Merges every domain's schema into `db`.
@@ -93,9 +93,9 @@ const TODO: string[] = [
 // Also catches `from "…"` inside comments; a false hit fails loudly, a strict
 // parse could miss a real one.
 const SPECIFIER = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
-// The span of every `import type … from "…"`, so a specifier inside one reads as
-// type-only. `import { type A }` still loads its module, so it isn't one.
-const TYPE_IMPORT = /\bimport\s+type\b[^;]*?\bfrom\s*["'][^"']+["']/g;
+// Whole type-only imports. An inline `{ type A }` still loads its module, so it isn't one.
+// Line-start only, so "import type" in a comment can't swallow the next import.
+const TYPE_IMPORT = /^[ \t]*import\s+type\b[^;]*?\bfrom\s*["'][^"']+["']/gm;
 const RELATIONAL_QUERY = /\.query\.[A-Za-z_$][\w$]*/g;
 
 const lineAt = (source: string, offset: number) =>
@@ -120,8 +120,23 @@ const isCompositionRoot = (file: string) =>
 
 const isWorkerModule = (file: string) => file.endsWith(".worker.module.ts");
 
+const readsConfigFromDeps = (file: string) => {
+	const domain = domainOf(file);
+	const inDomain = domain !== undefined && DOMAINS.includes(domain);
+
+	return (
+		/\.(service|repository|controller)\.ts$/.test(file) ||
+		(inDomain && !file.endsWith(".module.ts") && file !== AUTH_CONFIG)
+	);
+};
+
 const isDrizzle = (specifier: string) =>
 	specifier === "drizzle-orm" || specifier.startsWith("drizzle-orm/");
+
+const isAwsSdk = (specifier: string) =>
+	specifier === "@ai-sdk/amazon-bedrock" ||
+	specifier === "@vercel/oidc-aws-credentials-provider" ||
+	specifier.startsWith("@aws-sdk/");
 
 function crossesDomain(
 	file: string,
@@ -204,22 +219,22 @@ function ruleBroken(
 		if (isSchema || isDb || isDrizzle(specifier)) return 3;
 	}
 
-	// adr033: a module reads config, so a tier takes plain values.
-	if (
-		/\.(service|repository|controller)\.ts$/.test(file) &&
-		target === "src/env"
-	) {
-		return 8;
-	}
+	// adr033: a module reads config, so a tier or adapter takes plain values.
+	if (target === "src/env" && readsConfigFromDeps(file)) return 8;
 
 	// Provider SDKs bind only in worker modules (bedrock-invocation.md).
+	const inAws = file.startsWith("src/server/aws/");
+
 	if (
 		(target === "src/server/aws" || target.startsWith("src/server/aws/")) &&
 		!isWorkerModule(file) &&
-		!file.startsWith("src/server/aws/")
+		!inAws
 	) {
 		return 10;
 	}
+
+	// A raw SDK import would skip the folder above and still reach a web bundle.
+	if (isAwsSdk(specifier) && !inAws) return 10;
 
 	// Last, so an import that also breaks an older rule keeps that rule's key.
 	if (crossesDomain(file, target, typeOnly)) return 11;
@@ -319,9 +334,9 @@ function domainsWithoutModule(
 const keyOf = (v: Violation) => `${v.rule} ${v.file} → ${v.specifier}`;
 
 // Schema files import each other for foreign keys, which adr022 allows.
-const scanned = globSync("src/{server,app}/**/*.{ts,tsx}").filter(
+const scanned = globSync("src/**/*.{ts,tsx}").filter(
 	(file) =>
-		!file.endsWith(".test.ts") &&
+		!/\.test\.tsx?$/.test(file) &&
 		!file.endsWith(".schema.ts") &&
 		!EXEMPT.includes(file),
 );
@@ -336,7 +351,7 @@ const violations = [
 ];
 
 describe("architecture (adr022, adr033)", () => {
-	it("scans the server and app trees", () => {
+	it("scans every source file", () => {
 		expect(scanned.length).toBeGreaterThan(100);
 	});
 
@@ -490,6 +505,17 @@ describe("architecture (adr022, adr033)", () => {
 			expect(rulesIn("src/server/x/x.module.ts", source)).toEqual([]);
 		});
 
+		it("rule 8: flags the env in a domain adapter, not the better-auth config", () => {
+			const source = 'import { env } from "~/env";';
+			expect(rulesIn("src/server/cdr/cdr.redbark.ts", source)).toEqual([8]);
+			expect(rulesIn("src/server/auth/session-reader.ts", source)).toEqual([8]);
+			expect(rulesIn("src/server/cdr/cdr.worker.module.ts", source)).toEqual(
+				[],
+			);
+			expect(rulesIn("src/server/auth/config.ts", source)).toEqual([]);
+			expect(rulesIn("src/server/db/index.ts", source)).toEqual([]);
+		});
+
 		it("rule 9: lets only the worker root or a worker module import a worker module", () => {
 			const source =
 				'import { t } from "~/server/transactions/transactions.worker.module";';
@@ -515,6 +541,19 @@ describe("architecture (adr022, adr033)", () => {
 					'import { c } from "./credentials";',
 				),
 			).toEqual([]);
+		});
+
+		it("rule 10: keeps the AWS SDK packages inside src/server/aws/", () => {
+			const sdk = 'import { b } from "@ai-sdk/amazon-bedrock";';
+			expect(rulesIn("src/server/aws/bedrock.ts", sdk)).toEqual([]);
+			expect(rulesIn("src/server/x/x.service.ts", sdk)).toEqual([10]);
+			expect(rulesIn("src/server/x/x.worker.module.ts", sdk)).toEqual([10]);
+			expect(
+				rulesIn(
+					"src/app/api/x/route.ts",
+					'import { c } from "@aws-sdk/client-s3";',
+				),
+			).toEqual([10]);
 		});
 
 		describe("rule 11: cross-domain imports", () => {
@@ -576,6 +615,12 @@ describe("architecture (adr022, adr033)", () => {
 					rulesIn(
 						file,
 						'const m = await import("~/server/receipts/receipts.service");',
+					),
+				).toEqual([11]);
+				expect(
+					rulesIn(
+						file,
+						'// use import type for ports\nimport { S } from "~/server/receipts/receipts.service";',
 					),
 				).toEqual([11]);
 			});

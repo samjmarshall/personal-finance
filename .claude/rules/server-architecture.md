@@ -81,8 +81,9 @@ an id.
   `services = once(() => ({ … }))`, built from module calls, and
   `createTRPCContext` (`src/server/api/context.ts`) attaches `services()` as
   `ctx.services`. Module factories never throw, so the build can load any root.
-  Tiers (`*.service.ts`, `*.repository.ts`, `*.controller.ts`) never import
-  `~/env`: values arrive as deps (rule 8). Services hold no per-request state:
+  Tiers (`*.service.ts`, `*.repository.ts`, `*.controller.ts`) and domain
+  adapters (any non-module file in a domain folder) never import `~/env`:
+  values arrive as deps (rule 8). The better-auth config is the one exception. Services hold no per-request state:
   session values go in as `memberId` arguments, and only to methods that read them.
 - **Worker root is `src/server/inngest/functions.ts`.** It spreads each module's
   or worker module's `functions` into the array served by
@@ -182,7 +183,7 @@ Split on real pain, not in advance.
   calls its method with the parsed input, and that a thrown domain error maps to its
   tRPC code through the real middleware.
 - `src/server/architecture.test.ts` — enforces the adr022 / adr033 import rules:
-  7 (route methods wrapped in `withFlush`), 8 (tiers never import `~/env`),
+  7 (route methods wrapped in `withFlush`), 8 (tiers and domain adapters never import `~/env`),
   9 (a worker module is imported only by `functions.ts` or a worker module),
   10 (only a worker module imports `~/server/aws/`), 11 (another domain only
   through its module, or `import type`), 12 (every domain has a module). Its

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Ready for Review - Phase 3 of 9
+status: Validated - Phase 3 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -337,11 +337,11 @@ Each PR follows the same steps:
 - **outbox** — `src/server/outbox/outbox.module.ts`: `service` (logger
   `{ outbox, service }`) and `functions: new OutboxInngestController({ inngest, service }).functions`.
   Callers: `receipts.module.ts:9,17`, `transactions.module.ts:4,10`,
-  `duplicate-apply.module.ts:3,10`, `services.ts:11,40`, `functions.ts:14,30-33,52,57`.
+  `duplicate-apply.module.ts:3,10`, `services.ts:12,40`, `functions.ts:14,30-33,52,57`.
   `functions.ts` spreads `...outboxModule().functions`. Clears
   `11 functions.ts → ~/server/outbox/outbox.inngest.controller`. Smoke row
   `["functions", "service"]`.
-- **categories** — `categories.module.ts`: `service`. Callers: `services.ts:4,38`,
+- **categories** — `categories.module.ts`: `service`. Callers: `services.ts:5,38`,
   `functions.ts:5,37`, `receipts.module.ts:6,21`, `transactions.module.ts:1,12`. Smoke `["service"]`.
 - **members** — `src/server/auth/members.module.ts`: `service` and
   `sessions: new BetterAuthSessionReader()`.
@@ -351,17 +351,17 @@ Each PR follows the same steps:
   - Their `route.test.ts` files mock `~/server/auth/members.module` instead of
     `~/server/auth/session-reader`.
   - Clears the three `→ ~/server/auth/session-reader` lines. Smoke `["service", "sessions"]`.
-- **allowed-senders** — `allowed-senders.module.ts`: `service`. Callers: `services.ts:1,29`,
+- **allowed-senders** — `allowed-senders.module.ts`: `service`. Callers: `services.ts:2,29`,
   `inbound/route.ts:4,33`. `inbound/route.test.ts:20-22` mocks
   `allowedSendersModule: () => ({ service: {} })`. Smoke `["service"]`.
-- **balances** — `balances.module.ts`: `service`. Callers: `services.ts:2,30,36`,
+- **balances** — `balances.module.ts`: `service`. Callers: `services.ts:3,30,36`,
   `functions.ts:3,72`. Smoke `["service"]`.
-- **expenses** — `expenses.module.ts`: `service`. Callers: `services.ts:8,33,43`,
+- **expenses** — `expenses.module.ts`: `service`. Callers: `services.ts:9,33,43`,
   `receipts.module.ts:8,20`, `transactions.module.ts:3,11`. Smoke `["service"]`.
-- **settings** — new `src/server/settings/settings.module.ts`: `service`. `services.ts:13-14,22-24,35,46`
+- **settings** — new `src/server/settings/settings.module.ts`: `service`. `services.ts:14-15,24-26,35,46`
   uses `settingsModule().service`. Clears `11 services.ts → settings.repository / settings.service`
   and `12 src/server/settings`. Smoke `["service"]`.
-- **income** — new `src/server/income/income.module.ts`: `service`. `services.ts:9-10,18-20,34,44`
+- **income** — new `src/server/income/income.module.ts`: `service`. `services.ts:10-11,21-23,34,44`
   uses `incomeModule().service`. Clears `11 services.ts → income.repository / income.service` and
   `12 src/server/income`. Smoke `["service"]`.
 
@@ -439,7 +439,7 @@ Each PR follows the same steps:
 - Smoke rows: receipts `["http", "service"]`, receipts.worker `["functions"]`.
 - Clears `10 functions.ts → ~/server/aws/bedrock`, `11 functions.ts →` the three receipts
   entries, and the three routes' `→ receipts.http.controller` lines.
-- `.claude/rules/bedrock-invocation.md:15` — the receipt model is bound in
+- `.claude/rules/bedrock-invocation.md:16` — the receipt model is bound in
   `receipts.worker.module.ts`. Reword its ban ("Don't import `~/server/aws/bedrock` anywhere
   under `src/server/receipts/`"), since that worker module sits in the folder: only
   `*.worker.module.ts` imports it (rule 10); no other receipts file does.
@@ -509,8 +509,10 @@ Each PR follows the same steps:
 - `src/app/api/receipts/inbound/route.test.ts` — mock `~/server/email/email.module` with a
   settable `http`. When it is `null`: 500, an error log, and a flush. When set: delegates the
   request, and flushes. Drop the `~/env`, `resend` and tier-class mocks.
-- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().startsWith("whsec_"))`, so
-  a malformed Svix secret fails at startup. Update its JSDoc (`:124-129`) to say so.
+- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().regex(/^whsec_[A-Za-z0-9+/]+={0,2}$/))`.
+  Svix base64-decodes the part after `whsec_` on every request, and the controller turns that
+  throw into a silent 401, so a bad prefix or a non-base64 body must fail at startup instead.
+  A well-formed but wrong secret still only 401s. Update its JSDoc (`:124-129`) to say so.
 - Smoke row: email `["http"]`. Assert `http` is `null` in the empty env and non-null in the
   integrations-set env.
 - Clears `11 inbound/route.ts →` the three email entries, and `12 src/server/email`.
@@ -520,9 +522,9 @@ Each PR follows the same steps:
 - [ ] `make check` passes
 - [ ] `make test` passes
 - [ ] `make build` passes with the current `.env`
-- [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` starts with `whsec_` in every environment
+- [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` is `whsec_` + base64 in every environment
       that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
-      can't catch a bad prefix; a wrong one fails the deploy build. Needs you: check the prefix
+      can't catch a bad value; a malformed one fails the deploy build. Needs you: check the value
       in the dashboard.
 - [ ] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
 - [ ] `/security-review` (touches `src/env.ts`)
@@ -535,7 +537,7 @@ Each PR follows the same steps:
 - `src/server/api/services.ts` — final shape: every entry is a module call
   (`cashflow: cashflowModule().service`), with module imports only.
 - Smoke row: cashflow `["service"]`.
-- `src/server/architecture.test.ts:40` — `TODO` is `[]`.
+- `src/server/architecture.test.ts:55` — `TODO` is `[]`.
 - `.claude/rules/server-architecture.md` — drop any rollout-only wording ("unmigrated", the
   `TODO` gaps). The reference implementations name `receipts.module.ts` /
   `receipts.worker.module.ts`.
@@ -552,7 +554,7 @@ Each PR follows the same steps:
 
 - Design doc: `thoughts/designs/2026-11-09-nest-patterns-without-nest.md` (carries `## Related ADRs`)
 - ADRs: `docs/adr/adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md`
-  (Proposed) — implemented by Phase 3 (groundwork, Status → Accepted) through Phase 9 (last
+  (Accepted in Phase 3) — implemented by Phase 3 (groundwork, Status → Accepted) through Phase 9 (last
   domain)
 - Composes with (Accepted): adr004 (3-tier construction), adr002 (outbox for async calls), adr015
   (telemetry flush), adr017 (Redbark unset = no-op), adr022 (cross-domain data through the owning

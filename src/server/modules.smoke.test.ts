@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// adr033: module factories never throw, so every module, `services()` and the
-// worker `functions` must build with no env and with every integration set.
-// Nothing here queries: building a client doesn't connect.
+// adr033: building never throws, so all must build with no env and with every integration set.
+// Builds only: making a client doesn't connect, so nothing queries.
 
 type ModuleRow = readonly [
 	name: string,
