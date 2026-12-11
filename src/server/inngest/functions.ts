@@ -1,8 +1,8 @@
 import { env } from "~/env";
 import { bedrock } from "~/server/aws/bedrock";
-import { balancesService } from "~/server/balances/balances.module";
+import { balancesModule } from "~/server/balances/balances.module";
 import { VercelBlobStore } from "~/server/blob-store/blob-store";
-import { categoriesService } from "~/server/categories/categories.module";
+import { categoriesModule } from "~/server/categories/categories.module";
 import { CdrInngestController } from "~/server/cdr/cdr.inngest.controller";
 import { HttpRedbarkClient } from "~/server/cdr/cdr.redbark";
 import { DrizzleCdrRepository } from "~/server/cdr/cdr.repository";
@@ -10,8 +10,7 @@ import { CdrSyncService } from "~/server/cdr/cdr-sync.service";
 import { db } from "~/server/db";
 import { captureException } from "~/server/observability/errors/posthog";
 import { createRootLogger } from "~/server/observability/logging/logger";
-import { OutboxInngestController } from "~/server/outbox/outbox.inngest.controller";
-import { outboxService } from "~/server/outbox/outbox.module";
+import { outboxModule } from "~/server/outbox/outbox.module";
 import { DrizzleReceiptExtractionRepository } from "~/server/receipts/receipt-extraction.repository";
 import { ReceiptExtractionService } from "~/server/receipts/receipt-extraction.service";
 import { ReceiptsInngestController } from "~/server/receipts/receipts.inngest.controller";
@@ -22,19 +21,11 @@ import { DrizzleTransactionsRepository } from "~/server/transactions/transaction
 
 import { inngest } from "./client";
 
-// Composition root: every tier built once with the real db + client. The route
-// handler (src/app/api/inngest/route.ts) serves this array; Inngest discovers each
-// function's cron/event triggers from it. The outbox, categories, balances and
-// duplicate-apply services are shared with other roots, so they come from their
-// *.module.ts files rather than being built here.
-const outboxController = new OutboxInngestController({
-	inngest,
-	service: outboxService,
-});
-
+// Worker root: Inngest reads cron/event triggers from this array. Migrated
+// domains (adr033) come from their own modules, not built here.
 const receiptExtractionService = new ReceiptExtractionService({
 	repository: new DrizzleReceiptExtractionRepository({ db }),
-	categories: categoriesService,
+	categories: categoriesModule().service,
 	blobStore: new VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX }),
 	// The only place the receipts tier is bound to Bedrock; the service stays
 	// provider-agnostic behind `languageModel` (bedrock-invocation.md).
@@ -49,12 +40,12 @@ const receiptsController = new ReceiptsInngestController({
 
 const transactionsRepository = new DrizzleTransactionsRepository({
 	db,
-	outbox: outboxService,
+	outbox: outboxModule().service,
 });
 
 // An unset key builds no client, so the daily run is a logged no-op.
 const cdrSyncService = new CdrSyncService({
-	repository: new DrizzleCdrRepository({ db, outbox: outboxService }),
+	repository: new DrizzleCdrRepository({ db, outbox: outboxModule().service }),
 	redbark: env.REDBARK_API_KEY
 		? new HttpRedbarkClient({
 				apiKey: env.REDBARK_API_KEY,
@@ -69,7 +60,7 @@ const cdrSyncService = new CdrSyncService({
 			component: "reconcile",
 		}),
 	}),
-	balances: balancesService,
+	balances: balancesModule().service,
 	logger: createRootLogger().with({ domain: "cdr", component: "sync" }),
 });
 const cdrController = new CdrInngestController({
@@ -83,7 +74,7 @@ const transactionsController = new TransactionsInngestController({
 });
 
 export const functions = [
-	...outboxController.functions,
+	...outboxModule().functions,
 	...receiptsController.functions,
 	...cdrController.functions,
 	...transactionsController.functions,

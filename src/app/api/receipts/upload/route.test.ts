@@ -12,10 +12,8 @@ vi.mock(
 vi.mock("~/server/receipts/receipts.module", () => ({
 	receiptsService: { name: "receiptsService" },
 }));
-vi.mock("~/server/auth/session-reader", () => ({
-	BetterAuthSessionReader: class {
-		readonly name = "sessionReader";
-	},
+vi.mock("~/server/auth/members.module", () => ({
+	membersModule: () => ({ sessions: { name: "sessionReader" } }),
 }));
 const { loggerWith } = vi.hoisted(() => ({
 	loggerWith: vi.fn(() => ({ name: "logger" })),

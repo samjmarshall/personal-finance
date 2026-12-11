@@ -18,7 +18,7 @@ vi.mock("~/env", () => ({
 	LogLevel: { DEBUG: "debug", INFO: "info", WARN: "warn", ERROR: "error" },
 }));
 vi.mock("~/server/allowed-senders/allowed-senders.module", () => ({
-	allowedSendersService: {},
+	allowedSendersModule: () => ({ service: {} }),
 }));
 vi.mock("~/server/receipts/receipts.module", () => ({ receiptsService: {} }));
 vi.mock("resend", () => ({

@@ -1,4 +1,4 @@
-import { BetterAuthSessionReader } from "~/server/auth/session-reader";
+import { membersModule } from "~/server/auth/members.module";
 import { createRootLogger } from "~/server/observability/logging/logger";
 import { withFlush } from "~/server/observability/sdk/flush";
 import { ReceiptsHttpController } from "~/server/receipts/receipts.http.controller";
@@ -12,7 +12,7 @@ let controller: ReceiptsHttpController | null = null;
 function compose(): ReceiptsHttpController {
 	controller ??= new ReceiptsHttpController({
 		service: receiptsService,
-		sessions: new BetterAuthSessionReader(),
+		sessions: membersModule().sessions,
 		logger: createRootLogger().with({
 			domain: "receipts",
 			component: "html-route",

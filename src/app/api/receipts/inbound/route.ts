@@ -1,7 +1,7 @@
 import { Resend } from "resend";
 
 import { env } from "~/env";
-import { allowedSendersService } from "~/server/allowed-senders/allowed-senders.module";
+import { allowedSendersModule } from "~/server/allowed-senders/allowed-senders.module";
 import { VercelBlobStore } from "~/server/blob-store/blob-store";
 import { EmailHttpController } from "~/server/email/email.http.controller";
 import { ResendInboundMailbox } from "~/server/email/email.mailbox";
@@ -30,7 +30,7 @@ function compose(apiKey: string, webhookSecret: string): EmailHttpController {
 		resend,
 		webhookSecret,
 		service: new EmailService({
-			allowedSenders: allowedSendersService,
+			allowedSenders: allowedSendersModule().service,
 			receipts: receiptsService,
 			mailbox: new ResendInboundMailbox({ resend }),
 			blobStore: new VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX }),
