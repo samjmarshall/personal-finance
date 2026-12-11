@@ -375,7 +375,7 @@ Each PR follows the same steps:
 - [x] `make test` passes after each PR, smoke rows included (one branch; each domain's smoke row went red, then green)
 - [x] None of the eight module files exports a bare instance. `grep -rn "export const .*Service = new" src/server`
       matches none of them.
-- [x] `/security-review` on the members PR (touches `src/server/auth/**`)
+- [x] `/security-review` on the members PR (touches `src/server/auth/**`) (one branch; run on the combined diff, no findings)
 
 ## Phase 5: transactions — fold in duplicate-apply, add the worker module
 
