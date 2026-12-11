@@ -14,10 +14,8 @@ import { outboxModule } from "~/server/outbox/outbox.module";
 import { DrizzleReceiptExtractionRepository } from "~/server/receipts/receipt-extraction.repository";
 import { ReceiptExtractionService } from "~/server/receipts/receipt-extraction.service";
 import { ReceiptsInngestController } from "~/server/receipts/receipts.inngest.controller";
-import { duplicateApplyService } from "~/server/transactions/duplicate-apply.module";
-import { TransactionReconcileService } from "~/server/transactions/transaction-reconcile.service";
-import { TransactionsInngestController } from "~/server/transactions/transactions.inngest.controller";
-import { DrizzleTransactionsRepository } from "~/server/transactions/transactions.repository";
+import { transactionsModule } from "~/server/transactions/transactions.module";
+import { transactionsWorkerModule } from "~/server/transactions/transactions.worker.module";
 
 import { inngest } from "./client";
 
@@ -38,11 +36,6 @@ const receiptsController = new ReceiptsInngestController({
 	service: receiptExtractionService,
 });
 
-const transactionsRepository = new DrizzleTransactionsRepository({
-	db,
-	outbox: outboxModule().service,
-});
-
 // An unset key builds no client, so the daily run is a logged no-op.
 const cdrSyncService = new CdrSyncService({
 	repository: new DrizzleCdrRepository({ db, outbox: outboxModule().service }),
@@ -52,14 +45,7 @@ const cdrSyncService = new CdrSyncService({
 				baseUrl: env.REDBARK_API_URL,
 			})
 		: null,
-	transactions: new TransactionReconcileService({
-		repository: transactionsRepository,
-		embeddingModel: bedrock.embedding(env.BEDROCK_EMBEDDING_MODEL),
-		logger: createRootLogger().with({
-			domain: "transactions",
-			component: "reconcile",
-		}),
-	}),
+	transactions: transactionsWorkerModule().reconcile,
 	balances: balancesModule().service,
 	logger: createRootLogger().with({ domain: "cdr", component: "sync" }),
 });
@@ -68,14 +54,9 @@ const cdrController = new CdrInngestController({
 	service: cdrSyncService,
 });
 
-const transactionsController = new TransactionsInngestController({
-	inngest,
-	service: duplicateApplyService,
-});
-
 export const functions = [
 	...outboxModule().functions,
 	...receiptsController.functions,
 	...cdrController.functions,
-	...transactionsController.functions,
+	...transactionsModule().functions,
 ];

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 4 of 9
+status: Ready for Review - Phase 5 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -409,10 +409,10 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes (`registry-golden.test.ts` unchanged and green)
-- [ ] `make build` passes
-- [ ] `transactions.worker.module.ts` is imported only by `functions.ts` (rule 9 green)
+- [x] `make check` passes
+- [x] `make test` passes (`registry-golden.test.ts` unchanged and green)
+- [x] `make build` passes
+- [x] `transactions.worker.module.ts` is imported only by `functions.ts` (rule 9 green)
 
 ## Phase 6: receipts — module with `http`, worker module, routes become one call
 

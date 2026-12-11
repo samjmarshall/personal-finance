@@ -7,7 +7,7 @@ import { categoriesModule } from "~/server/categories/categories.module";
 import { db } from "~/server/db";
 import { expensesModule } from "~/server/expenses/expenses.module";
 import { outboxModule } from "~/server/outbox/outbox.module";
-import { transactionsService } from "~/server/transactions/transactions.module";
+import { transactionsModule } from "~/server/transactions/transactions.module";
 
 import { DrizzleReceiptsRepository } from "./receipts.repository";
 import { ReceiptsService } from "./receipts.service";
@@ -19,7 +19,7 @@ export const receiptsService = new ReceiptsService({
 		outbox: outboxModule().service,
 	}),
 	members: membersModule().service,
-	transactions: transactionsService,
+	transactions: transactionsModule().service,
 	expenses: expensesModule().service,
 	categories: categoriesModule().service,
 	blobStore: new VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX }),
