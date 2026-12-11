@@ -16,7 +16,6 @@ export const transactionsModule = once(() => {
 		db,
 		outbox: outboxModule().service,
 	});
-	// One instance for both sides: tRPC starts an Apply, the worker runs it.
 	const duplicateApply = new DuplicateApplyService({
 		repository,
 		logger: createRootLogger().with({

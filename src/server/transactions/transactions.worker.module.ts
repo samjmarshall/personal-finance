@@ -15,7 +15,6 @@ export const transactionsWorkerModule = once(() => ({
 			db,
 			outbox: outboxModule().service,
 		}),
-		// The only place reconcile is bound to Bedrock (bedrock-invocation.md).
 		embeddingModel: bedrock.embedding(env.BEDROCK_EMBEDDING_MODEL),
 		logger: createRootLogger().with({
 			domain: "transactions",
