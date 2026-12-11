@@ -7,7 +7,7 @@ import { OutboxInngestController } from "./outbox.inngest.controller";
 import { DrizzleOutboxRepository } from "./outbox.repository";
 import { OutboxService } from "./outbox.service";
 
-// `service` is every repository's write door; `functions` are the sweep and prune crons.
+// Write door every repository goes through. Also runs the sweep and prune crons.
 export const outboxModule = once(() => {
 	const service = new OutboxService({
 		repository: new DrizzleOutboxRepository({ db }),

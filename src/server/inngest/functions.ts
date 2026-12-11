@@ -21,10 +21,8 @@ import { DrizzleTransactionsRepository } from "~/server/transactions/transaction
 
 import { inngest } from "./client";
 
-// Composition root: every tier built once with the real db + client. The route
-// handler (src/app/api/inngest/route.ts) serves this array; Inngest discovers each
-// function's cron/event triggers from it. Migrated domains (adr033) bring their
-// own `functions` and services from their modules rather than being built here.
+// Worker root: Inngest reads cron/event triggers from this array. Migrated
+// domains (adr033) come from their own modules, not built here.
 const receiptExtractionService = new ReceiptExtractionService({
 	repository: new DrizzleReceiptExtractionRepository({ db }),
 	categories: categoriesModule().service,
