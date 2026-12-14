@@ -55,7 +55,6 @@ const EXEMPT = [
 
 // Shrink-only: each migration step deletes the entries it clears.
 const TODO: string[] = [
-	"10 src/server/inngest/functions.ts → ~/server/aws/bedrock",
 	"11 src/server/api/services.ts → ~/server/cashflow/cashflow.service",
 	"11 src/server/api/services.ts → ~/server/cdr/cdr.repository",
 	"11 src/server/api/services.ts → ~/server/cdr/cdr.service",
@@ -63,12 +62,6 @@ const TODO: string[] = [
 	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr.redbark",
 	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr.repository",
 	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr-sync.service",
-	"11 src/server/inngest/functions.ts → ~/server/receipts/receipt-extraction.repository",
-	"11 src/server/inngest/functions.ts → ~/server/receipts/receipt-extraction.service",
-	"11 src/server/inngest/functions.ts → ~/server/receipts/receipts.inngest.controller",
-	"11 src/app/api/receipts/upload/route.ts → ~/server/receipts/receipts.http.controller",
-	"11 src/app/api/receipts/[id]/image/route.ts → ~/server/receipts/receipts.http.controller",
-	"11 src/app/api/receipts/[id]/html/route.ts → ~/server/receipts/receipts.http.controller",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.http.controller",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.mailbox",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.service",

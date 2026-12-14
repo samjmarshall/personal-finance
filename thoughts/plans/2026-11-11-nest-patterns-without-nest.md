@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 5 of 9
+status: Validated - Phase 6 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -100,8 +100,8 @@ to the smoke test and deletes its `TODO` lines, so the last leaves `TODO` empty.
 builds its own repository, because a module never returns one. Repositories are stateless, so the
 second build is cheap.
 
-Line anchors in Phases 6–9 are as of Phase 5 (`eb1d04b`); earlier phases' anchors are as of
-Phase 3 (`ea4746e`). Where an earlier phase edits the same file first, the step also names the
+Line anchors in Phase 7 are as of Phase 6 (`d3b6e82`); Phases 6, 8 and 9 as of Phase 5
+(`eb1d04b`); earlier phases' as of Phase 3 (`ea4746e`). Where an earlier phase edits the same file first, the step also names the
 code, so it survives the drift. Re-pin lines with `/iterate-plan` at the start of each phase.
 
 ## Phase 1: Errors — `DomainError` + `kind`, one map per transport
@@ -474,18 +474,19 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes
-- [ ] `grep -rn "compose()" src/app/api/receipts/upload src/app/api/receipts/\[id\]` finds nothing
-- [ ] Rule 10 has no `TODO` entry, and `grep -rn 'from "~/server/aws' src --include='*.ts' | grep -v test`
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes
+- [x] `grep -rn "compose()" src/app/api/receipts/upload src/app/api/receipts/\[id\]` finds nothing
+- [x] Rule 10 has no `TODO` entry, and `grep -rn 'from "~/server/aws' src --include='*.ts' | grep -v test`
       lists only the two `*.worker.module.ts` files (`src/server/aws/` imports its own files
       relatively; matching on `from` skips the comments in `env.ts:34` and
       `receipt-extraction.service.ts:241`)
-- [ ] `grep -rn "functions.ts" .claude/rules/bedrock-invocation.md src/server/receipts` finds
+- [x] `grep -rn "functions.ts" .claude/rules/bedrock-invocation.md src/server/receipts` finds
       nothing, and adr014:20 and adr004:80 carry the adr033 note
-- [ ] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
-      logs carry `component: "http"`
+- [x] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
+      logs carry `component: "http"` (checked on local dev over the `local/<branch>` Neon branch, not a
+      Vercel preview: upload 200, image 200, e-receipt html 200 with its CSP; extraction logs `component: "extraction"`)
 
 ## Phase 7: cdr — module and worker module
 
@@ -500,16 +501,19 @@ Each PR follows the same steps:
   - Returns `functions: new CdrInngestController({ inngest, service }).functions`.
 - `src/server/inngest/functions.ts` — final shape:
   `export const functions = [...outboxModule().functions, ...transactionsModule().functions, ...receiptsWorkerModule().functions, ...cdrWorkerModule().functions]`
-  with module imports only (drop `env`, `db`, `createRootLogger` and the cdr imports now). The
-  header comment (`:22-23`) keeps "Worker root: Inngest reads cron/event triggers from this
-  array." and drops the rollout-only "Migrated domains (adr033) come from their own modules, not
+  with module imports only. Delete the cdr build (`:19-35`) and every import only it uses:
+  `env`, `balancesModule`, the four cdr imports, `db` and `createRootLogger` (`:1-8`),
+  `transactionsWorkerModule` (`:12`) and `./client` (`:14`). The header comment (`:16-17`)
+  keeps "Worker root: Inngest reads cron/event triggers from this array." and drops the rollout-only "Migrated domains (adr033) come from their own modules, not
   built here." — once every domain is a module there is nothing left to contrast. The cdr
-  unset-key comment (`:39`) moves with the build into `cdr.worker.module.ts`.
-- `src/server/api/services.ts` — `cdr: cdrModule().service`.
-- Smoke rows: cdr `["service"]`, cdr.worker `["functions"]`. The integrations-set env builds the
-  Redbark client branch.
+  unset-key comment (`:19`) moves with the build into `cdr.worker.module.ts`.
+- `src/server/api/services.ts:28-33` — `cdr: cdrModule().service`. Drop the imports only the cdr
+  build used: `DrizzleCdrRepository`, `CdrService`, `db` (`:6-8`) and `outboxModule` (`:11`).
+- Smoke rows: cdr `["service"]`, cdr.worker `["functions"]`, appended before `MODULES` closes
+  (`src/server/modules.smoke.test.ts:93`). The integrations-set env builds the Redbark client
+  branch.
 - Clears `11 services.ts → cdr.repository / cdr.service`, `11 functions.ts →` the four cdr
-  entries, and `12 src/server/cdr`.
+  entries, and `12 src/server/cdr` (`src/server/architecture.test.ts:59-64,69`).
 
 ### Success
 

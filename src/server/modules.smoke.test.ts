@@ -76,6 +76,20 @@ const MODULES: readonly ModuleRow[] = [
 			),
 		["reconcile"],
 	],
+	[
+		"receipts",
+		() =>
+			import("~/server/receipts/receipts.module").then((m) => m.receiptsModule),
+		["http", "service"],
+	],
+	[
+		"receipts.worker",
+		() =>
+			import("~/server/receipts/receipts.worker.module").then(
+				(m) => m.receiptsWorkerModule,
+			),
+		["functions"],
+	],
 ];
 
 const SERVICE_KEYS = [

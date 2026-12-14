@@ -20,7 +20,9 @@ vi.mock("~/env", () => ({
 vi.mock("~/server/allowed-senders/allowed-senders.module", () => ({
 	allowedSendersModule: () => ({ service: {} }),
 }));
-vi.mock("~/server/receipts/receipts.module", () => ({ receiptsService: {} }));
+vi.mock("~/server/receipts/receipts.module", () => ({
+	receiptsModule: () => ({ service: {} }),
+}));
 vi.mock("resend", () => ({
 	Resend: class {
 		readonly apiKey: string;

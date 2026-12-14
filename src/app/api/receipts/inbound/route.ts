@@ -8,7 +8,7 @@ import { ResendInboundMailbox } from "~/server/email/email.mailbox";
 import { EmailService } from "~/server/email/email.service";
 import { createRootLogger } from "~/server/observability/logging/logger";
 import { withFlush } from "~/server/observability/sdk/flush";
-import { receiptsService } from "~/server/receipts/receipts.module";
+import { receiptsModule } from "~/server/receipts/receipts.module";
 
 const rootLogger = createRootLogger().with({ domain: "email" });
 
@@ -31,7 +31,7 @@ function compose(apiKey: string, webhookSecret: string): EmailHttpController {
 		webhookSecret,
 		service: new EmailService({
 			allowedSenders: allowedSendersModule().service,
-			receipts: receiptsService,
+			receipts: receiptsModule().service,
 			mailbox: new ResendInboundMailbox({ resend }),
 			blobStore: new VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX }),
 			logger: rootLogger.with({ component: "service" }),
