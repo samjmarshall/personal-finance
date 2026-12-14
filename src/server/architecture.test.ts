@@ -56,17 +56,10 @@ const EXEMPT = [
 // Shrink-only: each migration step deletes the entries it clears.
 const TODO: string[] = [
 	"11 src/server/api/services.ts → ~/server/cashflow/cashflow.service",
-	"11 src/server/api/services.ts → ~/server/cdr/cdr.repository",
-	"11 src/server/api/services.ts → ~/server/cdr/cdr.service",
-	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr.inngest.controller",
-	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr.redbark",
-	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr.repository",
-	"11 src/server/inngest/functions.ts → ~/server/cdr/cdr-sync.service",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.http.controller",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.mailbox",
 	"11 src/app/api/receipts/inbound/route.ts → ~/server/email/email.service",
 	"12 src/server/cashflow → *.module.ts",
-	"12 src/server/cdr → *.module.ts",
 	"12 src/server/email → *.module.ts",
 ];
 

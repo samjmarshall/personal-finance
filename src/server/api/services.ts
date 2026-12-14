@@ -3,12 +3,9 @@ import { allowedSendersModule } from "~/server/allowed-senders/allowed-senders.m
 import { balancesModule } from "~/server/balances/balances.module";
 import { CashflowService } from "~/server/cashflow/cashflow.service";
 import { categoriesModule } from "~/server/categories/categories.module";
-import { DrizzleCdrRepository } from "~/server/cdr/cdr.repository";
-import { CdrService } from "~/server/cdr/cdr.service";
-import { db } from "~/server/db";
+import { cdrModule } from "~/server/cdr/cdr.module";
 import { expensesModule } from "~/server/expenses/expenses.module";
 import { incomeModule } from "~/server/income/income.module";
-import { outboxModule } from "~/server/outbox/outbox.module";
 import { receiptsModule } from "~/server/receipts/receipts.module";
 import { settingsModule } from "~/server/settings/settings.module";
 import { transactionsModule } from "~/server/transactions/transactions.module";
@@ -25,12 +22,7 @@ export const services = once(() => ({
 		balances: balancesModule().service,
 	}),
 	categories: categoriesModule().service,
-	cdr: new CdrService({
-		repository: new DrizzleCdrRepository({
-			db,
-			outbox: outboxModule().service,
-		}),
-	}),
+	cdr: cdrModule().service,
 	duplicateApply: transactionsModule().duplicateApply,
 	expenses: expensesModule().service,
 	income: incomeModule().service,

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 6 of 9
+status: Ready for Review - Phase 7 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -517,10 +517,10 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes
-- [ ] `functions.ts` imports only `*.module.ts` / `*.worker.module.ts` files (`./client` goes
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes
+- [x] `functions.ts` imports only `*.module.ts` / `*.worker.module.ts` files (`./client` goes
       with the cdr build), and `grep -n "adr033\|Migrated" src/server/inngest/functions.ts`
       finds nothing
 

@@ -90,6 +90,17 @@ const MODULES: readonly ModuleRow[] = [
 			),
 		["functions"],
 	],
+	[
+		"cdr",
+		() => import("~/server/cdr/cdr.module").then((m) => m.cdrModule),
+		["service"],
+	],
+	[
+		"cdr.worker",
+		() =>
+			import("~/server/cdr/cdr.worker.module").then((m) => m.cdrWorkerModule),
+		["functions"],
+	],
 ];
 
 const SERVICE_KEYS = [
