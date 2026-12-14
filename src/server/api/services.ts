@@ -9,7 +9,7 @@ import { db } from "~/server/db";
 import { expensesModule } from "~/server/expenses/expenses.module";
 import { incomeModule } from "~/server/income/income.module";
 import { outboxModule } from "~/server/outbox/outbox.module";
-import { receiptsService } from "~/server/receipts/receipts.module";
+import { receiptsModule } from "~/server/receipts/receipts.module";
 import { settingsModule } from "~/server/settings/settings.module";
 import { transactionsModule } from "~/server/transactions/transactions.module";
 
@@ -34,7 +34,7 @@ export const services = once(() => ({
 	duplicateApply: transactionsModule().duplicateApply,
 	expenses: expensesModule().service,
 	income: incomeModule().service,
-	receipts: receiptsService,
+	receipts: receiptsModule().service,
 	settings: settingsModule().service,
 	transactions: transactionsModule().service,
 }));

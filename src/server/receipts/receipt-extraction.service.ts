@@ -237,8 +237,8 @@ interface ReceiptExtractionServiceDeps {
 	repository: ReceiptExtractionRepository;
 	categories: Pick<CategoriesService, "list">;
 	blobStore: Pick<BlobStore, "read">;
-	// The provider is bound once in the composition root (functions.ts), so this tier
-	// never touches `~/env` or `~/server/aws/bedrock` — see bedrock-invocation.md.
+	// The provider is bound once in a worker module, so this tier never touches
+	// `~/env` or `~/server/aws/bedrock` — see bedrock-invocation.md.
 	languageModel: LanguageModel;
 	logger: Logger;
 	errorReporter: ErrorReporter;

@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 5 of 9
+status: Ready for Review - Phase 6 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -474,18 +474,19 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes
-- [ ] `grep -rn "compose()" src/app/api/receipts/upload src/app/api/receipts/\[id\]` finds nothing
-- [ ] Rule 10 has no `TODO` entry, and `grep -rn 'from "~/server/aws' src --include='*.ts' | grep -v test`
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes
+- [x] `grep -rn "compose()" src/app/api/receipts/upload src/app/api/receipts/\[id\]` finds nothing
+- [x] Rule 10 has no `TODO` entry, and `grep -rn 'from "~/server/aws' src --include='*.ts' | grep -v test`
       lists only the two `*.worker.module.ts` files (`src/server/aws/` imports its own files
       relatively; matching on `from` skips the comments in `env.ts:34` and
       `receipt-extraction.service.ts:241`)
-- [ ] `grep -rn "functions.ts" .claude/rules/bedrock-invocation.md src/server/receipts` finds
+- [x] `grep -rn "functions.ts" .claude/rules/bedrock-invocation.md src/server/receipts` finds
       nothing, and adr014:20 and adr004:80 carry the adr033 note
-- [ ] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
-      logs carry `component: "http"`
+- [x] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
+      logs carry `component: "http"` (checked on local dev over the `local/<branch>` Neon branch, not a
+      Vercel preview: upload 200, image 200, e-receipt html 200 with its CSP; extraction logs `component: "extraction"`)
 
 ## Phase 7: cdr — module and worker module
 

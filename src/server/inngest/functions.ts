@@ -1,19 +1,13 @@
 import { env } from "~/env";
-import { bedrock } from "~/server/aws/bedrock";
 import { balancesModule } from "~/server/balances/balances.module";
-import { VercelBlobStore } from "~/server/blob-store/blob-store";
-import { categoriesModule } from "~/server/categories/categories.module";
 import { CdrInngestController } from "~/server/cdr/cdr.inngest.controller";
 import { HttpRedbarkClient } from "~/server/cdr/cdr.redbark";
 import { DrizzleCdrRepository } from "~/server/cdr/cdr.repository";
 import { CdrSyncService } from "~/server/cdr/cdr-sync.service";
 import { db } from "~/server/db";
-import { captureException } from "~/server/observability/errors/posthog";
 import { createRootLogger } from "~/server/observability/logging/logger";
 import { outboxModule } from "~/server/outbox/outbox.module";
-import { DrizzleReceiptExtractionRepository } from "~/server/receipts/receipt-extraction.repository";
-import { ReceiptExtractionService } from "~/server/receipts/receipt-extraction.service";
-import { ReceiptsInngestController } from "~/server/receipts/receipts.inngest.controller";
+import { receiptsWorkerModule } from "~/server/receipts/receipts.worker.module";
 import { transactionsModule } from "~/server/transactions/transactions.module";
 import { transactionsWorkerModule } from "~/server/transactions/transactions.worker.module";
 
@@ -21,20 +15,6 @@ import { inngest } from "./client";
 
 // Worker root: Inngest reads cron/event triggers from this array. Migrated
 // domains (adr033) come from their own modules, not built here.
-const receiptExtractionService = new ReceiptExtractionService({
-	repository: new DrizzleReceiptExtractionRepository({ db }),
-	categories: categoriesModule().service,
-	blobStore: new VercelBlobStore({ prefix: env.BLOB_PATH_PREFIX }),
-	// The only place the receipts tier is bound to Bedrock; the service stays
-	// provider-agnostic behind `languageModel` (bedrock-invocation.md).
-	languageModel: bedrock(env.BEDROCK_RECEIPT_MODEL),
-	logger: createRootLogger().with({ domain: "receipts", component: "service" }),
-	errorReporter: { captureException },
-});
-const receiptsController = new ReceiptsInngestController({
-	inngest,
-	service: receiptExtractionService,
-});
 
 // An unset key builds no client, so the daily run is a logged no-op.
 const cdrSyncService = new CdrSyncService({
@@ -56,7 +36,7 @@ const cdrController = new CdrInngestController({
 
 export const functions = [
 	...outboxModule().functions,
-	...receiptsController.functions,
+	...receiptsWorkerModule().functions,
 	...cdrController.functions,
 	...transactionsModule().functions,
 ];
