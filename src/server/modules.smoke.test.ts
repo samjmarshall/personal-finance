@@ -60,6 +60,22 @@ const MODULES: readonly ModuleRow[] = [
 		() => import("~/server/income/income.module").then((m) => m.incomeModule),
 		["service"],
 	],
+	[
+		"transactions",
+		() =>
+			import("~/server/transactions/transactions.module").then(
+				(m) => m.transactionsModule,
+			),
+		["duplicateApply", "functions", "service"],
+	],
+	[
+		"transactions.worker",
+		() =>
+			import("~/server/transactions/transactions.worker.module").then(
+				(m) => m.transactionsWorkerModule,
+			),
+		["reconcile"],
+	],
 ];
 
 const SERVICE_KEYS = [

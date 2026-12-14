@@ -41,7 +41,7 @@ The daily bank sync only reaches back about 14 days. Anything older stays missin
 - `src/domain/transactions/reconcile-synced.ts` — `planReconcile`: known, adopt, flag or add, per bank row.
 - `src/domain/transactions/description-score.ts` — cleans descriptions, scores words and meaning, holds the Adopt bars (adr029).
 - `src/server/transactions/transactions.schema.ts` — `possible_duplicate.descriptionScore` (migration `0026`) and the `description_embedding` cache (`0027` turns on pgvector, `0028` adds the table).
-- `src/server/inngest/functions.ts` — binds the reconcile to Bedrock (`BEDROCK_EMBEDDING_MODEL`).
+- `src/server/transactions/transactions.worker.module.ts` — binds the reconcile to Bedrock (`BEDROCK_EMBEDDING_MODEL`).
 
 **Choice made**: a background Inngest job split into one step per account per 90-day window. Each step reconciles its rows the same way the daily sync does. Counts add up on the `cdr_import` row, and the page polls that row.
 **Rejected alternatives**: fetching inside the request (7 years won't fit in a page load, and RedBark caps one read at 5,000 rows); one big step (a retry would redo the whole import).

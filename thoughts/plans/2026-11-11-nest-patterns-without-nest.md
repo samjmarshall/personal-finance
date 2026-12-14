@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 4 of 9
+status: Validated - Phase 5 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -63,10 +63,15 @@ map per transport, `withFlush` on every route (the interceptor), and one lazy mo
   `make check` until both maps cover it. HTTP answers 409 for `ConflictError`.
 - Every method exported from `src/app/api/**/route.ts` is `export const <METHOD> = withFlush(…)`,
   checked by rule 7.
-- Every domain has `<domain>.module.ts` exporting `<domain>Module = once(() => ({ … }))`. The
-  transactions, receipts and cdr domains also have a `*.worker.module.ts`. `services.ts` is
-  `once(() => ({ … }))` built only from module calls. `functions.ts` is four spreads of module
-  `functions`. Each `route.ts` method is one module call. No `compose()` memo remains.
+- Every domain has `<domain>.module.ts` exporting `<domain>Module = once(() => ({ … }))`, except
+  auth, whose module is `members.module.ts` / `membersModule` (members stay in `auth/`, Out of
+  Scope). The transactions, receipts and cdr domains also have a `*.worker.module.ts`.
+  `services.ts` is `once(() => ({ … }))` built only from module calls. `functions.ts` is four
+  spreads of module `functions`.
+- Each receipts route method (upload, image, html) is one module call. The inbound route reads
+  `emailModule().http` and, when it is `null`, logs `email.route.unconfigured` and answers 500.
+  The library and infra routes (auth, trpc, inngest, health) keep their own handlers inside
+  `withFlush`. No `compose()` memo remains.
 - `architecture.test.ts` enforces rules 1, 3–12 with an empty `TODO`. Biome
   `suspicious.noImportCycles` is on.
 - `src/server/modules.smoke.test.ts` builds every module, `services()` and `functions` under an
@@ -95,9 +100,9 @@ to the smoke test and deletes its `TODO` lines, so the last leaves `TODO` empty.
 builds its own repository, because a module never returns one. Repositories are stateless, so the
 second build is cheap.
 
-Line anchors are as of Phase 3 (`ea4746e`). Where an earlier phase edits the same file first, the
-step also names the code, so it survives the drift. Re-pin lines with `/iterate-plan` at the start
-of each phase.
+Line anchors in Phases 6–9 are as of Phase 5 (`eb1d04b`); earlier phases' anchors are as of
+Phase 3 (`ea4746e`). Where an earlier phase edits the same file first, the step also names the
+code, so it survives the drift. Re-pin lines with `/iterate-plan` at the start of each phase.
 
 ## Phase 1: Errors — `DomainError` + `kind`, one map per transport
 
@@ -409,10 +414,10 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes (`registry-golden.test.ts` unchanged and green)
-- [ ] `make build` passes
-- [ ] `transactions.worker.module.ts` is imported only by `functions.ts` (rule 9 green)
+- [x] `make check` passes
+- [x] `make test` passes (`registry-golden.test.ts` unchanged and green)
+- [x] `make build` passes
+- [x] `transactions.worker.module.ts` is imported only by `functions.ts` (rule 9 green)
 
 ## Phase 6: receipts — module with `http`, worker module, routes become one call
 
@@ -435,13 +440,19 @@ Each PR follows the same steps:
   (`.html`). `withFlush` is generic, so untyped params infer as `unknown` and the call fails typecheck. Delete `compose()`.
 - The three `route.test.ts` — mock `~/server/receipts/receipts.module` as
   `{ receiptsModule: () => ({ http: fake }) }`. Assert delegation with the request (and id) plus
-  one flush per call. Drop the controller-class, session-reader and logger mocks.
+  one flush per call. Drop the controller-class mock (upload `:31`, image/html `:29`), the
+  `~/server/auth/members.module` mock (upload `:15`, image/html `:13`) and the logger mock
+  (upload `:21`, image/html `:19`). Keep the `sdk/flush` mock.
 - `src/app/api/receipts/inbound/route.ts:11,34` — `receiptsModule().service` (until Phase 8).
-  Its test mocks `receiptsModule`.
-- `src/server/api/services.ts` — `receipts: receiptsModule().service`.
-- `src/server/inngest/functions.ts` — drop the receipts builds and the `bedrock`,
-  `VercelBlobStore` and `captureException` imports. Spread `...receiptsWorkerModule().functions`.
-  Keep `env`: the cdr sync build's `env.REDBARK_*` reads (today `:58-61`) stay until Phase 7.
+  Its test's receipts mock (`route.test.ts:23`) becomes `{ receiptsModule: () => ({ service: {} }) }`.
+- `src/server/api/services.ts:12,37` — `receipts: receiptsModule().service`.
+- `src/server/inngest/functions.ts` — drop the receipts build (`:24-37`, its Bedrock comment
+  `:28-29` with it) and the imports only it uses: `bedrock` (`:2`), `VercelBlobStore` (`:4`),
+  `categoriesModule` (`:5`), `captureException` (`:11`), `DrizzleReceiptExtractionRepository`
+  (`:14`), `ReceiptExtractionService` (`:15`) and `ReceiptsInngestController` (`:16`). Spread
+  `...receiptsWorkerModule().functions` in place of `...receiptsController.functions` (`:59`).
+  Keep `env`, `db` and `createRootLogger`: the cdr sync build (`:39-55`) still uses them
+  (`env.REDBARK_*` at `:42-45`) until Phase 7.
 - Smoke rows: receipts `["http", "service"]`, receipts.worker `["functions"]`.
 - Clears `10 functions.ts → ~/server/aws/bedrock`, `11 functions.ts →` the three receipts
   entries, and the three routes' `→ receipts.http.controller` lines.
@@ -449,6 +460,14 @@ Each PR follows the same steps:
   `receipts.worker.module.ts`. Reword its ban ("Don't import `~/server/aws/bedrock` anywhere
   under `src/server/receipts/`"), since that worker module sits in the folder: only
   `*.worker.module.ts` imports it (rule 10); no other receipts file does.
+- `src/server/receipts/receipt-extraction.service.ts:240-241` — the comment says the provider is
+  bound in "the composition root (functions.ts)". Reword it to "a worker module"; keep the
+  point that this tier never touches the env or Bedrock.
+- `docs/adr/adr014-bedrock-via-vercel-oidc.md:20` and
+  `docs/adr/adr004-domain-oriented-3-tier-server-architecture.md:80` both say Bedrock is bound
+  only in `functions.ts`. Both ADRs are Accepted, so don't rewrite the sentence. Append an italic
+  note in the style of adr004:68's tag:
+  ``_(Since [adr033](adr033-…md): bound in `src/server/receipts/receipts.worker.module.ts`.)_``.
 - Log `component` changes, recorded in adr033:
   - `upload-route`, `image-route` and `html-route` become `http`;
   - receipt extraction moves from `service` to `extraction`.
@@ -463,6 +482,8 @@ Each PR follows the same steps:
       lists only the two `*.worker.module.ts` files (`src/server/aws/` imports its own files
       relatively; matching on `from` skips the comments in `env.ts:34` and
       `receipt-extraction.service.ts:241`)
+- [ ] `grep -rn "functions.ts" .claude/rules/bedrock-invocation.md src/server/receipts` finds
+      nothing, and adr014:20 and adr004:80 carry the adr033 note
 - [ ] Receipt upload, image view and e-receipt view work on the branch preview; `/api/receipts/upload`
       logs carry `component: "http"`
 
@@ -479,8 +500,11 @@ Each PR follows the same steps:
   - Returns `functions: new CdrInngestController({ inngest, service }).functions`.
 - `src/server/inngest/functions.ts` — final shape:
   `export const functions = [...outboxModule().functions, ...transactionsModule().functions, ...receiptsWorkerModule().functions, ...cdrWorkerModule().functions]`
-  with module imports only (drop `env` now). Replace the "Composition root…" header comment
-  (today `:25-29`).
+  with module imports only (drop `env`, `db`, `createRootLogger` and the cdr imports now). The
+  header comment (`:22-23`) keeps "Worker root: Inngest reads cron/event triggers from this
+  array." and drops the rollout-only "Migrated domains (adr033) come from their own modules, not
+  built here." — once every domain is a module there is nothing left to contrast. The cdr
+  unset-key comment (`:39`) moves with the build into `cdr.worker.module.ts`.
 - `src/server/api/services.ts` — `cdr: cdrModule().service`.
 - Smoke rows: cdr `["service"]`, cdr.worker `["functions"]`. The integrations-set env builds the
   Redbark client branch.
@@ -492,7 +516,9 @@ Each PR follows the same steps:
 - [ ] `make check` passes
 - [ ] `make test` passes
 - [ ] `make build` passes
-- [ ] `functions.ts` imports only `*.module.ts` / `*.worker.module.ts` files
+- [ ] `functions.ts` imports only `*.module.ts` / `*.worker.module.ts` files (`./client` goes
+      with the cdr build), and `grep -n "adr033\|Migrated" src/server/inngest/functions.ts`
+      finds nothing
 
 ## Phase 8: email — module with nullable `http`
 
@@ -516,10 +542,34 @@ Each PR follows the same steps:
 - `src/app/api/receipts/inbound/route.test.ts` — mock `~/server/email/email.module` with a
   settable `http`. When it is `null`: 500, an error log, and a flush. When set: delegates the
   request, and flushes. Drop the `~/env`, `resend` and tier-class mocks.
-- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().regex(/^whsec_[A-Za-z0-9+/]+={0,2}$/))`.
-  Svix base64-decodes the part after `whsec_` on every request, and the controller turns that
-  throw into a silent 401, so a bad prefix or a non-base64 body must fail at startup instead.
-  A well-formed but wrong secret still only 401s. Update its JSDoc (`:124-129`) to say so.
+- `src/lib/webhook-secret.ts` — new, with no imports (`env.ts` may only import such files, by
+  relative path: `env.ts:6-12`). It lives in `src/lib/`, not `src/server/email/`: `env.ts`
+  sits outside every domain, so a value import into the email folder that skips its module
+  breaks rule 11 (`crossesDomain`, `architecture.test.ts:133-154`). Exports
+  `WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/]{4,}={0,2}$/`. Why this shape: Resend's
+  `webhooks.verify` builds a `standardwebhooks` `Webhook` on every call, which strips `whsec_`
+  and decodes the rest with `@stablelib/base64`. That decoder throws on an empty body, a body
+  under 4 chars, `-` / `_` or other non-base64 chars, or more than 2 trailing `=`. It does not
+  need padding, so `whsec_dGVzdA` is fine (`z.base64()` would wrongly reject it). The `whsec_`
+  prefix is stricter than the verifier on purpose: Resend always issues it.
+- `src/lib/webhook-secret.test.ts` — new. Checks the pattern against the real
+  verifier, so the two can't drift. Each row is a secret; for each, sign a payload the way Svix
+  does (`node:crypto` HMAC-SHA256 over `${id}.${timestamp}.${payload}`, key =
+  `Buffer.from(body, "base64")`, header `v1,<base64 sig>`, timestamp = now), then call
+  `new Resend("re_test").webhooks.verify({ payload, headers, webhookSecret })`.
+  - Assert the pattern's verdict equals the verifier's (verifies vs throws) on every row except
+    the one marked stricter-by-design. That catches a pattern too loose (passes a secret that
+    then 401s) and too strict (fails a deploy that would work).
+  - Rows: `whsec_dGVzdA==` (smoke secret), `whsec_test` (test secret), `whsec_dGVzdA`
+    (unpadded), `whsec_abc` and `whsec_a` (under 4), `whsec_` (empty), `whsec_ab-_`
+    (url-safe chars), `whsec_dGVzdA===` (3 `=`), and `dGVzdA==` (no prefix: verifies, but the
+    pattern rejects it — the one stricter-by-design row).
+- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().regex(WEBHOOK_SECRET_PATTERN))`,
+  imported as `./lib/webhook-secret` (relative, like `blob-prefix.ts` at `:4`). The controller
+  turns a verifier throw into a silent, unlogged 401
+  (`src/server/email/email.http.controller.ts:51-60`), so a secret the verifier can't decode
+  must fail the build instead. A well-formed but wrong secret still only 401s. Update its JSDoc
+  (`:124-129`) to say so.
 - Smoke row: email `["http"]`. Assert `http` is `null` in the empty env and non-null in the
   integrations-set env.
 - Clears `11 inbound/route.ts →` the three email entries, and `12 src/server/email`.
@@ -529,8 +579,10 @@ Each PR follows the same steps:
 - [ ] `make check` passes
 - [ ] `make test` passes
 - [ ] `make build` passes with the current `.env`
-- [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` is `whsec_` + base64 in every environment
-      that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
+- [ ] `webhook-secret.test.ts` runs every row against the real `resend` verifier, and the
+      pattern and the verifier agree on every row except `dGVzdA==`
+- [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` matches `WEBHOOK_SECRET_PATTERN` in every
+      environment that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
       can't catch a bad value; a malformed one fails the deploy build. Needs you: check the value
       in the dashboard.
 - [ ] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
@@ -544,17 +596,25 @@ Each PR follows the same steps:
 - `src/server/api/services.ts` — final shape: every entry is a module call
   (`cashflow: cashflowModule().service`), with module imports only.
 - Smoke row: cashflow `["service"]`.
-- `src/server/architecture.test.ts:57` — `TODO` is `[]`.
-- `.claude/rules/server-architecture.md` — drop any rollout-only wording ("unmigrated", the
-  `TODO` gaps). The reference implementations name `receipts.module.ts` /
-  `receipts.worker.module.ts`.
+- `src/server/architecture.test.ts:57-77` — `TODO` is `[]`.
+- `.claude/rules/server-architecture.md`:
+  - Delete the "Rollout (adr033)" bullet (`:98-100`) and any other rollout-only wording
+    ("unmigrated", the `TODO` gaps).
+  - Scope the route bullet (`:93-97`, "Each route method is one module call"): it holds for
+    domain routes. The inbound route branches on a `null` `http` (log + 500), and the library
+    and infra routes (auth, trpc, inngest, health) keep their own handlers inside `withFlush`.
+  - The tier-map `<domain>.module.ts` row notes auth's module is `members.module.ts` /
+    `membersModule`.
+  - The reference implementations name `receipts.module.ts` / `receipts.worker.module.ts`.
 
 ### Success
 
 - [ ] `make check` passes
 - [ ] `make test` passes
 - [ ] `make build` passes
-- [ ] `TODO` in `architecture.test.ts` is empty, and every one of the 13 domains has a `*.module.ts`
+- [ ] `TODO` in `architecture.test.ts` is empty, and every one of the 13 domains has a
+      `*.module.ts` (auth's is `members.module.ts`)
+- [ ] `grep -n "Rollout\|unmigrated" .claude/rules/server-architecture.md` finds nothing
 - [ ] `services.ts` and `functions.ts` import only module files (plus `~/lib/once` in `services.ts`)
 
 ## References
