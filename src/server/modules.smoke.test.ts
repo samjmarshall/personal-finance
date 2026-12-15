@@ -1,3 +1,6 @@
+import { globSync } from "node:fs";
+import { basename } from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // adr033: building never throws, so all must build with no env and with every integration set.
@@ -9,7 +12,7 @@ type ModuleRow = readonly [
 	keys: readonly string[],
 ];
 
-// Each domain's migration adds its row.
+// A new module adds its row.
 const MODULES: readonly ModuleRow[] = [
 	[
 		"outbox",
@@ -155,6 +158,13 @@ const ENVS = [
 	],
 	["integrations set", INTEGRATIONS],
 ] as const;
+
+it("has a row for every module file", () => {
+	const files = globSync("src/server/*/*.module.ts").map((file) =>
+		basename(file, ".module.ts"),
+	);
+	expect(MODULES.map(([name]) => name).sort()).toEqual(files.sort());
+});
 
 describe.each(ENVS)("modules (%s env)", (_, vars) => {
 	beforeEach(() => {

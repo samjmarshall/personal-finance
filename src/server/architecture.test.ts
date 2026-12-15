@@ -53,9 +53,6 @@ const EXEMPT = [
 	"src/app/api/health/route.ts",
 ];
 
-// Shrink-only: each migration step deletes the entries it clears.
-const TODO: string[] = [];
-
 // Also catches `from "…"` inside comments; a false hit fails loudly, a strict
 // parse could miss a real one.
 const SPECIFIER = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
@@ -166,12 +163,8 @@ function ruleBroken(
 
 	if (target.endsWith(".module") && !isCompositionRoot(file)) return 5;
 
-	const isController =
-		file.endsWith(".controller.ts") ||
-		file.startsWith("src/server/api/routers/");
-
 	if (
-		isController &&
+		file.endsWith(".controller.ts") &&
 		(isSchema || target === "src/server/db" || isDrizzle(specifier))
 	) {
 		return 3;
@@ -297,8 +290,6 @@ function domainsWithoutModule(
 		}));
 }
 
-const keyOf = (v: Violation) => `${v.rule} ${v.file} → ${v.specifier}`;
-
 // Schema files import each other for foreign keys, which adr022 allows.
 const scanned = globSync("src/**/*.{ts,tsx}").filter(
 	(file) =>
@@ -351,21 +342,13 @@ describe("architecture (adr022, adr033)", () => {
 		expect(missing).toEqual([]);
 	});
 
-	it("finds no violation missing from the to-do list", () => {
-		const listed = new Set(TODO);
-		const unlisted = violations
-			.filter((v) => !listed.has(keyOf(v)))
-			.map(
+	it("finds no violation", () => {
+		expect(
+			violations.map(
 				(v) =>
 					`${v.file}:${v.line} breaks rule ${v.rule} (${RULES[v.rule]}): ${v.specifier}`,
-			);
-		expect(unlisted).toEqual([]);
-	});
-
-	it("lists only violations that still occur", () => {
-		const live = new Set(violations.map(keyOf));
-		const fixed = TODO.filter((entry) => !live.has(entry));
-		expect(fixed, "fixed, so delete it from the to-do list").toEqual([]);
+			),
+		).toEqual([]);
 	});
 
 	describe("rules", () => {

@@ -1,9 +1,8 @@
 import { services } from "~/server/api/services";
 import { auth } from "~/server/auth";
-import { db } from "~/server/db";
 
 /**
- * Raw DB handle is temporary: drop it once every router goes through a service.
+ * No raw DB handle: procedures reach data only through `services` (adr022).
  *
  * @see https://trpc.io/docs/server/context
  */
@@ -13,7 +12,6 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
 	});
 
 	return {
-		db,
 		session,
 		services: services(),
 		...opts,
