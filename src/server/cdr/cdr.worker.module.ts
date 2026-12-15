@@ -12,7 +12,7 @@ import { HttpRedbarkClient } from "./cdr.redbark";
 import { DrizzleCdrRepository } from "./cdr.repository";
 import { CdrSyncService } from "./cdr-sync.service";
 
-// An unset key builds no client, so the daily run is a logged no-op.
+// Only the sync worker talks to the bank feed, so its client stays out of the tRPC bundle.
 export const cdrWorkerModule = once(() => ({
 	functions: new CdrInngestController({
 		inngest,
@@ -21,6 +21,7 @@ export const cdrWorkerModule = once(() => ({
 				db,
 				outbox: outboxModule().service,
 			}),
+			// No key, no client: the daily sync logs a skip, an import fails.
 			redbark: env.REDBARK_API_KEY
 				? new HttpRedbarkClient({
 						apiKey: env.REDBARK_API_KEY,
