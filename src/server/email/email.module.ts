@@ -15,8 +15,8 @@ export const emailModule = once(() => {
 	const apiKey = env.RESEND_API_KEY;
 	const webhookSecret = env.RESEND_WEBHOOK_SECRET;
 
-	// Both are optional outside production. `new Resend()` throws without a key,
-	// and an empty secret must not verify anything, so the route refuses instead.
+	// Both optional outside prod: no key, no email client; no secret, nothing to
+	// check signatures with. So build nothing and let the route refuse.
 	if (!apiKey || !webhookSecret) return { http: null };
 
 	const resend = new Resend(apiKey);

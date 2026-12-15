@@ -138,7 +138,7 @@ export const env = createEnv({
 		 */
 		RESEND_INBOUND_ADDRESS: z.string().optional(),
 		RESEND_WEBHOOK_SECRET: requiredInProd(
-			z.string().regex(WEBHOOK_SECRET_PATTERN),
+			z.string().trim().regex(WEBHOOK_SECRET_PATTERN),
 		),
 		/**
 		 * Project name. Sourced from package.json `name` (not process.env) — the
