@@ -101,6 +101,11 @@ const MODULES: readonly ModuleRow[] = [
 			import("~/server/cdr/cdr.worker.module").then((m) => m.cdrWorkerModule),
 		["functions"],
 	],
+	[
+		"email",
+		() => import("~/server/email/email.module").then((m) => m.emailModule),
+		["http"],
+	],
 ];
 
 const SERVICE_KEYS = [
@@ -172,6 +177,11 @@ describe.each(ENVS)("modules (%s env)", (_, vars) => {
 			expect(Object.keys(factory()).sort()).toEqual([...keys].sort());
 		});
 	}
+
+	it(`builds email's http only when Resend is configured`, async () => {
+		const { emailModule } = await import("~/server/email/email.module");
+		expect(emailModule().http === null).toBe(vars.RESEND_API_KEY === undefined);
+	});
 
 	it("builds every service", async () => {
 		const { services } = await import("~/server/api/services");

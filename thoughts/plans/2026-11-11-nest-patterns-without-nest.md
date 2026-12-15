@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 7 of 9
+status: Ready for Review - Phase 8 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -580,17 +580,19 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes with the current `.env`
-- [ ] `webhook-secret.test.ts` runs every row against the real `resend` verifier, and the
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes with the current `.env`
+- [x] `webhook-secret.test.ts` runs every row against the real `resend` verifier, and the
       pattern and the verifier agree on every row except `dGVzdA==`
 - [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` matches `WEBHOOK_SECRET_PATTERN` in every
       environment that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
       can't catch a bad value; a malformed one fails the deploy build. Needs you: check the value
       in the dashboard.
-- [ ] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
-- [ ] `/security-review` (touches `src/env.ts`)
+- [x] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
+      (local dev, each key blanked in turn: 500 + error log `{ domain: email, component: route }`;
+      both set: an unsigned POST 401s)
+- [x] `/security-review` (touches `src/env.ts`) (no findings)
 
 ## Phase 9: cashflow — last module, empty `TODO`
 

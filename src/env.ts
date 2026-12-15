@@ -1,13 +1,15 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
+import { WEBHOOK_SECRET_PATTERN } from "./lib/webhook-secret";
 import { isBranchPrefix } from "./server/blob-store/blob-prefix";
 
 /**
  * Log severity levels (debug→error). Defined here as the single source: env.ts is
  * compiled by Next's config transpiler (next.config.ts imports it), which can't
  * resolve a deep `~` import out of it — so env.ts imports internal files only by
- * relative path, and only ones with no imports of their own (`blob-prefix.ts`).
+ * relative path, and only ones with no imports of their own (`blob-prefix.ts`,
+ * `webhook-secret.ts`).
  * `logger.ts` re-exports this as the public logging name for logging code.
  */
 export enum LogLevel {
@@ -126,6 +128,8 @@ export const env = createEnv({
 		 * bytes the `email.received` webhook omits; the webhook secret is the Svix
 		 * signing key that decides whether a POST to the inbound route is Resend at
 		 * all — without it the route is an open door, so both are required in prod.
+		 * The route 401s silently on a secret the verifier can't decode, so a
+		 * malformed one fails the build; a well-formed wrong one still only 401s.
 		 */
 		RESEND_API_KEY: requiredInProd(z.string()),
 		/**
@@ -133,7 +137,9 @@ export const env = createEnv({
 		 * so a member knows where to send; nothing routes on it.
 		 */
 		RESEND_INBOUND_ADDRESS: z.string().optional(),
-		RESEND_WEBHOOK_SECRET: requiredInProd(z.string()),
+		RESEND_WEBHOOK_SECRET: requiredInProd(
+			z.string().regex(WEBHOOK_SECRET_PATTERN),
+		),
 		/**
 		 * Project name. Sourced from package.json `name` (not process.env) — the
 		 * single source for the Inngest app id + OTel service name.
