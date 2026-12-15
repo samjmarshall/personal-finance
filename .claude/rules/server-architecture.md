@@ -10,8 +10,8 @@ paths:
 # Server architecture (adr004 / adr005 / adr002 / adr033)
 
 [adr004](../../docs/adr/adr004-domain-oriented-3-tier-server-architecture.md)
-is executed as a **class-based** controller / service / repository 3-tier, one
-domain per change (strangler). Reference implementations: `src/server/outbox/`
+is executed as a **class-based** controller / service / repository 3-tier.
+Reference implementations: `src/server/outbox/`
 (cron workers + the write door), `src/server/receipts/` (`receipts.module.ts` + `receipts.worker.module.ts`; one domain, two
 services: `ReceiptsService` serves tRPC, HTTP and email; `ReceiptExtractionService`
 is the event worker behind `receipts.inngest.controller.ts`),
@@ -186,7 +186,9 @@ Split on real pain, not in advance.
   9 (a worker module is imported only by `functions.ts` or a worker module),
   10 (only a worker module imports `~/server/aws/`), 11 (another domain only
   through its module, or `import type`), 12 (every domain has a module). No
-  violation is grandfathered: fix it, or add a reasoned `EXEMPT` entry.
+  violation is grandfathered: fix it. `EXEMPT` drops a whole file from every
+  import rule (not 7 or 12), so it is only for a file no domain rule fits
+  (`db/index.ts`, the health probe), never a way past one violation.
 - `src/server/modules.smoke.test.ts` — builds every module (its `MODULES` table),
   `services()` and `functions` under an empty env and with every optional
   integration set. Never queries. A new module adds its row.
@@ -200,7 +202,8 @@ Split on real pain, not in advance.
 
 - `src/server/api/root.ts` composes each domain's `<domain>.trpc.controller.ts`
   router under its client path (`api.<key>.*`); renaming a key breaks callers.
-  The context carries `session` and `services` only, never a raw `db`.
+  The context carries `session`, `services` and the request `headers`, never a
+  raw `db`.
 - Services use the shared helpers in `src/server/errors/`, which throw the
   non-tRPC errors described under [Errors](#errors): `parseError(error)`
   (normalises a driver error into a tagged union — branch on `kind === "pg"` + a

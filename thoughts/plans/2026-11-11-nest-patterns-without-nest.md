@@ -623,7 +623,8 @@ Each PR follows the same steps:
 - [x] `make test` passes
 - [x] `make build` passes
 - [x] `TODO` in `architecture.test.ts` is empty, and every one of the 13 domains has a
-      `*.module.ts` (auth's is `members.module.ts`)
+      `*.module.ts` (auth's is `members.module.ts`) (validation 2026-12-15: `TODO` was deleted
+      outright, with one "finds no violation" test in its place; 16 module files, 16 smoke rows)
 - [x] `grep -n "Rollout\|unmigrated" .claude/rules/server-architecture.md` finds nothing
 - [x] `services.ts` and `functions.ts` import only module files (plus `~/lib/once` in `services.ts`)
 
