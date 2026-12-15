@@ -42,7 +42,11 @@ const DOMAINS = [
 ].sort();
 
 // The better-auth server and browser instances are the app's session gate, not domain tiers.
-const AUTH_INSTANCE = ["src/server/auth/server", "src/server/auth/client"];
+const AUTH_INSTANCE = [
+	"src/server/auth",
+	"src/server/auth/server",
+	"src/server/auth/client",
+];
 // That instance reads its own config, as the db and Inngest clients do.
 const AUTH_CONFIG = "src/server/auth/config.ts";
 
@@ -64,7 +68,9 @@ const RELATIONAL_QUERY = /\.query\.[A-Za-z_$][\w$]*/g;
 const lineAt = (source: string, offset: number) =>
 	source.slice(0, offset).split("\n").length;
 
-const domainOf = (path: string) => path.match(/^src\/server\/([^/]+)\//)?.[1];
+// A bare folder import (`~/server/x`, its index barrel) is in that domain too.
+const domainOf = (path: string) =>
+	path.match(/^src\/server\/([^/]+)(?:\/|$)/)?.[1];
 
 const resolve = (file: string, specifier: string) => {
 	let path = specifier;
@@ -163,19 +169,23 @@ function ruleBroken(
 
 	if (target.endsWith(".module") && !isCompositionRoot(file)) return 5;
 
+	// The tRPC root and its context reach data only through services.
+	const isEntryPoint =
+		file.endsWith(".controller.ts") || file.startsWith("src/server/api/");
+
 	if (
-		file.endsWith(".controller.ts") &&
+		isEntryPoint &&
 		(isSchema || target === "src/server/db" || isDrizzle(specifier))
 	) {
 		return 3;
 	}
 
-	// Pages, layouts and server actions are entry points too. A route may import
-	// `db`: it is its own composition root.
-	if (file.startsWith("src/app/")) {
-		const isDb = target === "src/server/db" && basename(file) !== "route.ts";
-
-		if (isSchema || isDb || isDrizzle(specifier)) return 3;
+	// Pages, layouts, server actions and routes are entry points too.
+	if (
+		file.startsWith("src/app/") &&
+		(isSchema || target === "src/server/db" || isDrizzle(specifier))
+	) {
+		return 3;
 	}
 
 	// adr033: a module reads config, so a tier or adapter takes plain values.
@@ -195,7 +205,7 @@ function ruleBroken(
 	// A raw SDK import would skip the folder above and still reach a web bundle.
 	if (isAwsSdk(specifier) && !inAws) return 10;
 
-	// Last, so an import that also breaks an older rule keeps that rule's key.
+	// Last, so an import that breaks a narrower rule too reports that one.
 	if (crossesDomain(file, target, typeOnly)) return 11;
 
 	return undefined;
@@ -413,11 +423,20 @@ describe("architecture (adr022, adr033)", () => {
 			]);
 		});
 
-		it("flags data access in any app file, letting only a route import db", () => {
+		it("flags db in the tRPC context, so it can't come back", () => {
+			expect(
+				rulesIn(
+					"src/server/api/context.ts",
+					'import { db } from "~/server/db";',
+				),
+			).toEqual([3]);
+		});
+
+		it("flags data access in any app file, routes included", () => {
 			const db = 'import { db } from "~/server/db";';
 			expect(rulesIn("src/app/(dashboard)/x/page.tsx", db)).toEqual([3]);
 			expect(rulesIn("src/app/(dashboard)/x/actions.ts", db)).toEqual([3]);
-			expect(rulesIn("src/app/api/x/route.ts", db)).toEqual([]);
+			expect(rulesIn("src/app/api/x/route.ts", db)).toEqual([3]);
 			expect(
 				rulesIn("src/app/api/x/route.ts", 'import { eq } from "drizzle-orm";'),
 			).toEqual([3]);
@@ -540,6 +559,12 @@ describe("architecture (adr022, adr033)", () => {
 					),
 				).toEqual([]);
 				expect(
+					rulesIn(
+						"src/server/api/context.ts",
+						'import { auth } from "~/server/auth";',
+					),
+				).toEqual([]);
+				expect(
 					rulesIn(file, 'import { B } from "~/server/blob-store/blob-store";'),
 				).toEqual([]);
 				expect(rulesIn(file, 'import { M } from "./email.mailbox";')).toEqual(
@@ -565,6 +590,9 @@ describe("architecture (adr022, adr033)", () => {
 						file,
 						'const m = await import("~/server/receipts/receipts.service");',
 					),
+				).toEqual([11]);
+				expect(
+					rulesIn(file, 'import { ReceiptsService } from "~/server/receipts";'),
 				).toEqual([11]);
 				expect(
 					rulesIn(
