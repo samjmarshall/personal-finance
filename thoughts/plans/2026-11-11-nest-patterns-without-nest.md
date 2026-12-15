@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 7 of 9
+status: Validated - Phase 8 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -549,7 +549,7 @@ Each PR follows the same steps:
 - `src/lib/webhook-secret.ts` — new, with no imports (`env.ts` may only import such files, by
   relative path: `env.ts:6-12`). It lives in `src/lib/`, not `src/server/email/`: `env.ts`
   sits outside every domain, so a value import into the email folder that skips its module
-  breaks rule 11 (`crossesDomain`, `architecture.test.ts:133-154`). Exports
+  breaks rule 11 (`crossesDomain`, `architecture.test.ts:128-155`). Exports
   `WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/]{4,}={0,2}$/`. Why this shape: Resend's
   `webhooks.verify` builds a `standardwebhooks` `Webhook` on every call, which strips `whsec_`
   and decodes the rest with `@stablelib/base64`. That decoder throws on an empty body, a body
@@ -580,17 +580,21 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes with the current `.env`
-- [ ] `webhook-secret.test.ts` runs every row against the real `resend` verifier, and the
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes with the current `.env`
+- [x] `webhook-secret.test.ts` runs every row against the real `resend` verifier, and the
       pattern and the verifier agree on every row except `dGVzdA==`
 - [ ] Before merge, the Vercel `RESEND_WEBHOOK_SECRET` matches `WEBHOOK_SECRET_PATTERN` in every
-      environment that sets it. It is set by hand (`docs/README.md:33`), not by Terraform, so a local build
+      environment that sets it. It is set by hand (`infrastructure/vercel.tf:54-55`), not by Terraform, so a local build
       can't catch a bad value; a malformed one fails the deploy build. Needs you: check the value
-      in the dashboard.
-- [ ] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
-- [ ] `/security-review` (touches `src/env.ts`)
+      in the dashboard. (Validation 2026-12-15: Preview builds run with `NODE_ENV=production` too,
+      so check Preview as well as Production. A trailing space or newline passes the real verifier
+      but fails the pattern, and the dashboard won't show it, so re-paste the value to be sure.)
+- [x] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
+      (local dev, each key blanked in turn: 500 + error log `{ domain: email, component: route }`;
+      both set: an unsigned POST 401s)
+- [x] `/security-review` (touches `src/env.ts`) (no findings)
 
 ## Phase 9: cashflow — last module, empty `TODO`
 

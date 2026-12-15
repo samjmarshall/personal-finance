@@ -1,58 +1,43 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+	LogAttributes,
+	Logger,
+} from "~/server/observability/logging/logger";
 import { flushAfterResponse } from "~/server/observability/sdk/flush.fake";
 
-// The route is a composition root: it reads the env, builds the tiers once, and
-// delegates. Everything it wires is stubbed so this stays a unit over that job;
-// the gate order itself is covered by email.http.controller.test.ts.
-const { env } = vi.hoisted(() => ({
-	env: {
-		RESEND_API_KEY: "re_test" as string | undefined,
-		RESEND_WEBHOOK_SECRET: "whsec_test" as string | undefined,
-		PROJECT_NAME: "personal-finance",
-		LOG_LEVEL: "info",
+// The route is a composition root: it asks the email module for its controller and
+// delegates. The gate order itself is covered by email.http.controller.test.ts.
+const { email, logs } = vi.hoisted(() => ({
+	email: {
+		http: null as { handle: (request: Request) => Promise<Response> } | null,
 	},
+	logs: [] as { level: string; msg: string; attrs: LogAttributes }[],
 }));
-// The root logger re-exports LogLevel from ~/env, so the mock must carry it too.
-vi.mock("~/env", () => ({
-	env,
-	LogLevel: { DEBUG: "debug", INFO: "info", WARN: "warn", ERROR: "error" },
-}));
-vi.mock("~/server/allowed-senders/allowed-senders.module", () => ({
-	allowedSendersModule: () => ({ service: {} }),
-}));
-vi.mock("~/server/receipts/receipts.module", () => ({
-	receiptsModule: () => ({ service: {} }),
-}));
-vi.mock("resend", () => ({
-	Resend: class {
-		readonly apiKey: string;
-		webhooks = {};
-		emails = {};
-		constructor(apiKey: string) {
-			this.apiKey = apiKey;
-		}
-	},
-}));
+vi.mock("~/server/email/email.module", () => ({ emailModule: () => email }));
+
+vi.mock("~/server/observability/logging/logger", () => {
+	const logger = (bound: LogAttributes): Logger => {
+		const log =
+			(level: string) =>
+			(msg: string, attrs: LogAttributes = {}) =>
+				logs.push({ level, msg, attrs: { ...bound, ...attrs } });
+
+		return {
+			debug: log("debug"),
+			info: log("info"),
+			warn: log("warn"),
+			error: log("error"),
+			with: (attrs) => logger({ ...bound, ...attrs }),
+		};
+	};
+
+	return { createRootLogger: () => logger({}) };
+});
 
 vi.mock(
 	"~/server/observability/sdk/flush",
 	() => import("~/server/observability/sdk/flush.fake"),
 );
-
-const { handle, constructed } = vi.hoisted(() => ({
-	handle: vi.fn<(request: Request) => Promise<Response>>(
-		async () => new Response("ok"),
-	),
-	constructed: vi.fn(),
-}));
-vi.mock("~/server/email/email.http.controller", () => ({
-	EmailHttpController: class {
-		constructor(deps: unknown) {
-			constructed(deps);
-		}
-		handle = handle;
-	},
-}));
 
 const { POST } = await import("./route");
 
@@ -65,51 +50,50 @@ const post = () =>
 	);
 
 afterEach(() => {
-	env.RESEND_API_KEY = "re_test";
-	env.RESEND_WEBHOOK_SECRET = "whsec_test";
-	vi.restoreAllMocks();
+	email.http = null;
+	logs.length = 0;
+	vi.clearAllMocks();
 });
 
 describe("POST /api/receipts/inbound", () => {
-	// Both env vars are optional outside production; an unconfigured deployment must
-	// refuse rather than verify against an empty secret.
-	it.each(["RESEND_API_KEY", "RESEND_WEBHOOK_SECRET"] as const)(
-		"500s without touching the controller when %s is unset",
-		async (key) => {
-			env[key] = undefined;
-
+	describe("when Resend is not configured", () => {
+		it("500s and logs email.route.unconfigured", async () => {
 			const response = await post();
 
 			expect(response.status).toBe(500);
-			expect(handle).not.toHaveBeenCalled();
-		},
-	);
+			expect(logs).toEqual([
+				{
+					level: "error",
+					msg: "Resend credentials are not configured",
+					attrs: {
+						domain: "email",
+						component: "route",
+						"event.name": "email.route.unconfigured",
+					},
+				},
+			]);
+		});
 
-	// Scheduled before the config gate, so even a refused request drains.
-	it("schedules a telemetry flush before the config gate", async () => {
-		env.RESEND_API_KEY = undefined;
+		// Scheduled before the config gate, so even a refused request drains.
+		it("flushes telemetry once", async () => {
+			await post();
 
-		const response = await post();
-
-		expect(flushAfterResponse).toHaveBeenCalled();
-		expect(response.status).toBe(500);
+			expect(flushAfterResponse).toHaveBeenCalledTimes(1);
+		});
 	});
 
-	// One controller for the life of the module: the Resend client and the tiers
-	// behind it are built on the first request and reused by every later one.
-	it("builds the controller once — secret + a Resend client on the key — and delegates every request", async () => {
-		const first = await post();
-		await post();
+	describe("when Resend is configured", () => {
+		it("delegates the request to the controller and flushes once", async () => {
+			const handle = vi.fn(async (_: Request) => new Response("ok"));
+			email.http = { handle };
 
-		expect(constructed).toHaveBeenCalledTimes(1);
-		expect(constructed).toHaveBeenCalledWith(
-			expect.objectContaining({
-				webhookSecret: "whsec_test",
-				resend: expect.objectContaining({ apiKey: "re_test" }),
-			}),
-		);
-		expect(handle).toHaveBeenCalledTimes(2);
-		expect(handle.mock.calls[0]?.[0]).toBeInstanceOf(Request);
-		await expect(first.text()).resolves.toBe("ok");
+			const response = await post();
+
+			expect(handle).toHaveBeenCalledTimes(1);
+			expect(handle.mock.calls[0]?.[0]).toBeInstanceOf(Request);
+			await expect(response.text()).resolves.toBe("ok");
+			expect(logs).toEqual([]);
+			expect(flushAfterResponse).toHaveBeenCalledTimes(1);
+		});
 	});
 });

@@ -30,7 +30,7 @@ Validated in `src/env.ts`. Pull them locally with `vercel env pull`; set them pe
 | `REDBARK_API_KEY` | optional | RedBark account key for the daily CDR bank sync ([adr017](adr/adr017-external-transaction-sync-via-cdr-redbark.md)). Unset: the sync is a logged no-op and a history import fails with a reason. Vercel dashboard secret; don't set it in production until RedBark v2 is GA. |
 | `REDBARK_API_URL` | optional | RedBark API origin, default `https://api.redbark.com` (the client adds `/v2`). |
 | `RESEND_API_KEY` | production | Resend key the inbound webhook uses to fetch the email body and attachment bytes, which the `email.received` payload omits. |
-| `RESEND_WEBHOOK_SECRET` | production | Svix signing secret verifying the raw body at `/api/receipts/inbound`. Without it the route refuses every request. |
+| `RESEND_WEBHOOK_SECRET` | production | Svix signing secret verifying the raw body at `/api/receipts/inbound`. Without it the route refuses every request. Must be `whsec_` + base64, as Resend issues it: a malformed value fails the build. |
 | `RESEND_INBOUND_ADDRESS` | optional | The address members forward receipts to. Display-only, shown on `/settings`; nothing routes on it. |
 | `POSTHOG_KEY` | optional | PostHog project token (`phc_…`) for the Rekurve project. Unset: OTel registration is skipped, the logger writes stdout only and exception capture is a no-op. A personal `phx_` key fails validation on purpose. |
 | `POSTHOG_HOST` | optional | PostHog ingestion endpoint, default `https://us.i.posthog.com`. |
