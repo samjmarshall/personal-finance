@@ -89,7 +89,7 @@ Specifics that bind:
 - **tRPC entry points look different from the others.** Inngest and HTTP controllers are classes. tRPC controllers are router objects. A reader must know tRPC already owns parsing and auth.
 - **Mapping is out of sight.** A procedure that throws `ConflictError` shows no `CONFLICT` near it. The reader must know the middleware exists.
 - **The middleware depends on order.** Moving it outside observability would report every `NotFoundError` as a crash. `trpc.test.ts` pins the order.
-- **Build-once needs care.** Every service in `services.ts` loads with the tRPC route. A service with a heavy or env-bound dependency needs a lazy memo, or it slows or breaks the build.
+- **Build-once needs care.** Every service in `services.ts` loads with the tRPC route. A service with a heavy or env-bound dependency needs a lazy memo, or it slows or breaks the build. _(Since [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md): `services.ts` is lazy too, so nothing builds at load; the first request builds it once.)_
 - **Three renames churn imports.** `registry-golden.test.ts`, `functions.ts`, the inbound route and the tests all change, in their own commit.
 - **Two error shapes during the strangler.** Unmigrated routers still throw `TRPCError` inline beside migrated ones. _(Over: every router migrated.)_
 

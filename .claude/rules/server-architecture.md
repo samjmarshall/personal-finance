@@ -131,9 +131,11 @@ an id.
   minified build renames classes. Nothing under `src/server/errors/` imports tRPC.
   `InvalidInputError` is for input a DTO can't check alone (it depends on server
   config, such as the upload pathname prefix).
-- A service turns a pg violation into `ConflictError` with `isPgViolation` /
-  `rethrowFkConflict`. A missing row is `NotFoundError`; `assertRow` throws a plain
-  `Error`, which stays `INTERNAL_SERVER_ERROR`.
+- A service turns a pg violation into `ConflictError` with
+  `isPgViolation(error, PgViolation.X)` (`parse-error.ts`; a named violation,
+  never a bare SQLSTATE) / `rethrowFkConflict` (`fk-conflict.ts`). A missing row
+  is `NotFoundError`; `assertRow` (`assert-row.ts`) throws a plain `Error`, which
+  stays `INTERNAL_SERVER_ERROR`.
 - Repositories let driver errors bubble.
 - One map per transport turns a `kind` into a code. Each is a
   `Record<DomainErrorKind, …>`, so a new kind fails the typecheck until both
@@ -178,7 +180,7 @@ Split on real pain, not in advance.
   with the right args. For an HTTP controller: fake verifier + fake service, call
   each route method (`handle(new Request(…))`), assert status + body per gate.
 - `*.trpc.controller.test.ts` — `createTestCaller` (`src/server/api/test-caller.ts`)
-  with `Partial<XService>` fakes. No `vi.mock`, no `ctx.db`. Assert each procedure
+  with `Partial<XService>` fakes. No `vi.mock`. Assert each procedure
   calls its method with the parsed input, and that a thrown domain error maps to its
   tRPC code through the real middleware.
 - `src/server/architecture.test.ts` — enforces the adr022 / adr033 import rules:
@@ -186,9 +188,10 @@ Split on real pain, not in advance.
   9 (a worker module is imported only by `functions.ts` or a worker module),
   10 (only a worker module imports `~/server/aws/`), 11 (another domain only
   through its module, or `import type`), 12 (every domain has a module). No
-  violation is grandfathered: fix it. `EXEMPT` drops a whole file from every
-  import rule (not 7 or 12), so it is only for a file no domain rule fits
-  (`db/index.ts`, the health probe), never a way past one violation.
+  violation is grandfathered: fix it. `EXEMPT` drops a whole file from rules
+  1–6 and 8–11 (not 7 or 12). It is only for infra outside every domain that
+  must touch the db itself (`db/index.ts` merges the schemas; the health probe
+  runs `select 1`), never for domain code.
 - `src/server/modules.smoke.test.ts` — builds every module (its `MODULES` table),
   `services()` and `functions` under an empty env and with every optional
   integration set. Never queries. A new module adds its row.
@@ -204,12 +207,6 @@ Split on real pain, not in advance.
   router under its client path (`api.<key>.*`); renaming a key breaks callers.
   The context carries `session`, `services` and the request `headers`, never a
   raw `db`.
-- Services use the shared helpers in `src/server/errors/`, which throw the
-  non-tRPC errors described under [Errors](#errors): `parseError(error)`
-  (normalises a driver error into a tagged union — branch on `kind === "pg"` + a
-  named `PgViolation`, never a bare SQLSTATE; `parse-error.ts`),
-  `assertRow(row, "op")` (`.returning()` presence, `assert-row.ts`) and
-  `rethrowFkConflict(error, message)` (`fk-conflict.ts`).
 
 ## Schema homes (adr005 / adr022)
 
