@@ -7,7 +7,6 @@ const router = createTRPCRouter({
 	memberId: protectedProcedure.query(({ ctx }) => ctx.session.user.id),
 	context: protectedProcedure.query(({ ctx }) => ({
 		services: ctx.services,
-		db: ctx.db,
 	})),
 });
 
@@ -28,11 +27,5 @@ describe("createTestCaller", () => {
 		const ctx = await createTestCaller(router, { services }).context();
 
 		expect(ctx.services).toBe(services);
-	});
-
-	it("leaves ctx.db unset so a procedure reading it fails loudly", async () => {
-		const ctx = await createTestCaller(router).context();
-
-		expect(ctx.db).toBeUndefined();
 	});
 });

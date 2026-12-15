@@ -60,8 +60,7 @@ export const createCallerFactory = t.createCallerFactory;
 /**
  * 2. ROUTER & PROCEDURE (THE IMPORTANT BIT)
  *
- * These are the pieces you use to build your tRPC API. You should import these a lot in the
- * "/src/server/api/routers" directory.
+ * Each domain builds its tRPC router from these.
  */
 
 /**

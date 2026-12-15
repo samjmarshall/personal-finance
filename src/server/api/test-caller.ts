@@ -13,10 +13,7 @@ export interface TestCallerOptions {
 	session?: { user: Partial<SessionUser> & { id: string } } | null;
 }
 
-/**
- * Runs a router on fake services, no module mocks. Gives no DB handle, so a
- * procedure still using raw DB access fails loudly.
- */
+/** Runs a router on fake services, no module mocks. */
 export function createTestCaller<TRecord extends TRPCRouterRecord>(
 	router: TRPCBuiltRouter<Root, TRecord>,
 	{
@@ -24,7 +21,7 @@ export function createTestCaller<TRecord extends TRPCRouterRecord>(
 		session = { user: { id: "member-1" } },
 	}: TestCallerOptions = {},
 ) {
-	// The one cast: fakes are partial and `db` is left out on purpose.
+	// The one cast: fakes are partial.
 	return createCallerFactory(router)({
 		services,
 		session,

@@ -1,3 +1,6 @@
+import { globSync } from "node:fs";
+import { basename } from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // adr033: building never throws, so all must build with no env and with every integration set.
@@ -9,7 +12,7 @@ type ModuleRow = readonly [
 	keys: readonly string[],
 ];
 
-// Each domain's migration adds its row.
+// A new module adds its row.
 const MODULES: readonly ModuleRow[] = [
 	[
 		"outbox",
@@ -106,6 +109,12 @@ const MODULES: readonly ModuleRow[] = [
 		() => import("~/server/email/email.module").then((m) => m.emailModule),
 		["http"],
 	],
+	[
+		"cashflow",
+		() =>
+			import("~/server/cashflow/cashflow.module").then((m) => m.cashflowModule),
+		["service"],
+	],
 ];
 
 const SERVICE_KEYS = [
@@ -139,6 +148,11 @@ const INTEGRATIONS = {
 	RESEND_API_KEY: "re_test",
 	RESEND_WEBHOOK_SECRET: "whsec_dGVzdA==",
 	BLOB_PATH_PREFIX: "local/smoke/",
+	// On Vercel with a role, Bedrock swaps its OIDC token for AWS keys.
+	VERCEL: "1",
+	AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/smoke",
+	POSTHOG_PROJECT_ID: "1",
+	INNGEST_EVENT_KEY: "evt_test",
 };
 
 const ENVS = [
@@ -149,6 +163,13 @@ const ENVS = [
 	],
 	["integrations set", INTEGRATIONS],
 ] as const;
+
+it("has a row for every module file", () => {
+	const files = globSync("src/server/*/*.module.ts").map((file) =>
+		basename(file, ".module.ts"),
+	);
+	expect(MODULES.map(([name]) => name).sort()).toEqual(files.sort());
+});
 
 describe.each(ENVS)("modules (%s env)", (_, vars) => {
 	beforeEach(() => {

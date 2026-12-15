@@ -69,10 +69,10 @@ Specifics that bind:
 - **The service owns the message. The middleware owns the code.** The repository lets the driver error bubble. The service checks `isPgViolation(error, PgViolation.X)`, throws `ConflictError` with its own message, and rethrows anything else. It throws `NotFoundError` for a missing row. One shared FK-conflict helper replaces both `rethrowFkConflict` copies.
 - **One error-mapping middleware.** It maps `NotFoundError` to `NOT_FOUND` and `ConflictError` to `CONFLICT`, keeping message and cause. Anything else stays `INTERNAL_SERVER_ERROR`. A thrown `TRPCError` (auth's `UNAUTHORIZED`, Zod's `BAD_REQUEST`) passes through untouched.
 - **Middleware order:** dev latency, observability, error mapping, then auth (on `protectedProcedure` only). Observability wraps the mapper, so it sees the mapped code. `publicProcedure` gets the mapper too.
-- **Services on `ctx.services`.** `src/server/api/services.ts` is the tRPC composition root. It builds every service the routers need, once, at module load, and imports from a `*.module.ts` any service that another composition root also needs, so each service is built once per process. `createTRPCContext` returns `{ db, session, services, ...opts }`. The tRPC route and the RSC caller both use `createTRPCContext`, so both share one set of instances. Services hold no per-request state: a procedure passes session values as method arguments, named `memberId` and only on methods that read it.
+- **Services on `ctx.services`.** `src/server/api/services.ts` is the tRPC composition root. It builds every service the routers need, once, at module load, and imports from a `*.module.ts` any service that another composition root also needs, so each service is built once per process. `createTRPCContext` returns `{ db, session, services, ...opts }`. The tRPC route and the RSC caller both use `createTRPCContext`, so both share one set of instances. Services hold no per-request state: a procedure passes session values as method arguments, named `memberId` and only on methods that read it. _(Since [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md): `services = once(() => ({ … }))` is built from module calls on first use, not at load, and `createTRPCContext` returns `{ session, services, ...opts }`.)_
 - **The context lives apart from `trpc.ts`.** `createTRPCContext` moves to `src/server/api/context.ts`, which imports `auth`, `db` and `services.ts`. `trpc.ts` takes the context shape with `import type`, so a controller test loads no real service and needs no `vi.mock`.
-- **Build-time safety.** A service built at module load must not throw when an env var is unset at build time. Any service that would gets a lazy memo, as the inbound route does for `new Resend(undefined)`.
-- **`ctx.db` goes last.** It stays until the last router migrates, then `context.ts` stops importing `db`.
+- **Build-time safety.** A service built at module load must not throw when an env var is unset at build time. Any service that would gets a lazy memo, as the inbound route does for `new Resend(undefined)`. _(Since [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md): every module is lazy and never throws; an unset integration gives `null`.)_
+- **`ctx.db` goes last.** It stays until the last router migrates, then `context.ts` stops importing `db`. _(Done: every router migrated and `db` left the context.)_
 - **Controller names: `<domain>.<transport>.controller.ts`, class names to match.** Today's controllers are renamed: `receipts.inngest.controller.ts` (`ReceiptsInngestController`), `outbox.inngest.controller.ts` (`OutboxInngestController`), `email.http.controller.ts` (`EmailHttpController`). The receipts image and upload routes share one `receipts.http.controller.ts`. Inngest keys on function ids, never file or class names, so no wire string changes.
 - **Migration order: transactions first.** It is the reference router domain. Receipts goes last, when the bound `commitWithOutbox` shim retires. This settles the contradiction in adr004, whose migration shape named transactions and whose implementation status named receipts. The shim retired in step 7.
 
@@ -89,9 +89,9 @@ Specifics that bind:
 - **tRPC entry points look different from the others.** Inngest and HTTP controllers are classes. tRPC controllers are router objects. A reader must know tRPC already owns parsing and auth.
 - **Mapping is out of sight.** A procedure that throws `ConflictError` shows no `CONFLICT` near it. The reader must know the middleware exists.
 - **The middleware depends on order.** Moving it outside observability would report every `NotFoundError` as a crash. `trpc.test.ts` pins the order.
-- **Build-once needs care.** Every service in `services.ts` loads with the tRPC route. A service with a heavy or env-bound dependency needs a lazy memo, or it slows or breaks the build.
+- **Build-once needs care.** Every service in `services.ts` loads with the tRPC route. A service with a heavy or env-bound dependency needs a lazy memo, or it slows or breaks the build. _(Since [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md): `services.ts` is lazy too, so nothing builds at load; the first request builds it once.)_
 - **Three renames churn imports.** `registry-golden.test.ts`, `functions.ts`, the inbound route and the tests all change, in their own commit.
-- **Two error shapes during the strangler.** Unmigrated routers still throw `TRPCError` inline beside migrated ones.
+- **Two error shapes during the strangler.** Unmigrated routers still throw `TRPCError` inline beside migrated ones. _(Over: every router migrated.)_
 
 ## Pros and Cons of the Options
 
@@ -131,6 +131,7 @@ Within option 1, file names:
 
 - Refines: [adr004](adr004-domain-oriented-3-tier-server-architecture.md) — replaces `*.router.ts` with `<domain>.trpc.controller.ts`, says how the router maps domain errors, and settles the migration order as transactions first
 - Related: [adr022](adr022-cross-domain-data-through-the-owning-service.md) — what a service may read and write once it owns the domain's data
+- Refined by: [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md) — `services.ts` becomes a lazy `once()` root built from each domain's module
 - Design: [2026-09-29 tRPC 3-tier migration](../../thoughts/designs/2026-09-29-trpc-3-tier-migration.md)
 - Prior design: [2026-08-24 tRPC error parser](../../thoughts/designs/2026-08-24-trpc-error-parser.md) — ruled out result types; its "messages are contextual" objection is met by the service owning the message
 - Operational statement: `.claude/rules/server-architecture.md`
