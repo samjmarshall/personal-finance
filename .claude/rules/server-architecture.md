@@ -19,8 +19,6 @@ is the event worker behind `receipts.inngest.controller.ts`),
 controller behind `src/app/api/receipts/inbound/route.ts`),
 `src/server/transactions/` (the reference tRPC domain) and `src/server/categories/`
 (a top-level domain other domains link to by id).
-Existing plain tRPC routers stay as they are until their domain is migrated in
-its own change — never refactor a router toward 3-tier inside a feature diff.
 
 ## Tier map — one class per file, file named for its tier
 
@@ -70,7 +68,8 @@ an id.
   `Pick<OtherService, …>` and gets it from the other domain's module. It may
   `import type` from any of that domain's files except `*.schema.ts` and
   `*.repository.ts`; a value import goes through its `*.module.ts` (rule 11; the
-  better-auth instance and `root.ts` → `*.trpc.controller` excepted). Async: an
+  better-auth server and browser instances (`auth/server`, `auth/client`) and
+  `root.ts` → `*.trpc.controller` excepted). Async: an
   outbox event in the write's transaction (adr002). Never another domain's
   repository, schema or tables (adr022).
 - **`with*()` wrappers are allowed.** A stateless wrapper that takes a function and
@@ -186,9 +185,8 @@ Split on real pain, not in advance.
   7 (route methods wrapped in `withFlush`), 8 (tiers and domain adapters never import `~/env`),
   9 (a worker module is imported only by `functions.ts` or a worker module),
   10 (only a worker module imports `~/server/aws/`), 11 (another domain only
-  through its module, or `import type`), 12 (every domain has a module). Its
-  `TODO` list of known violations only shrinks: delete an entry when its
-  migration lands.
+  through its module, or `import type`), 12 (every domain has a module). No
+  violation is grandfathered: fix it, or add a reasoned `EXEMPT` entry.
 - `src/server/modules.smoke.test.ts` — builds every module (its `MODULES` table),
   `services()` and `functions` under an empty env and with every optional
   integration set. Never queries. A new module adds its row.
@@ -198,27 +196,17 @@ Split on real pain, not in advance.
 - `src/server/inngest/registry-golden.test.ts` builds every controller with the spy
   client and pins ids + triggers.
 
-## tRPC routers (not yet migrated)
+## tRPC root
 
-- One plain `createTRPCRouter({ … })` per file in `src/server/api/routers/<name>.ts`;
-  procedures talk to Drizzle directly via `ctx.db`.
-- Compose the pre-built router objects in `src/server/api/root.ts`
-  (`allowedSender` comes from `src/server/allowed-senders/`,
-  `balance` from `src/server/balances/`, `cashflow` from
-  `src/server/cashflow/`, `category` from `src/server/categories/`, `cdr` from
-  `src/server/cdr/`, `expense`
-  from `src/server/expenses/`, `income` from `src/server/income/`, `receipt`
-  from `src/server/receipts/`, `setting` from `src/server/settings/`, and
-  `transaction` from `src/server/transactions/`).
-- Errors are thrown inline as `TRPCError`, or through the shared helpers in
-  `src/server/errors/`, which throw the non-tRPC errors described under
-  [Errors](#errors): `parseError(error)` (normalises a driver error into a
-  tagged union — branch on `kind === "pg"` + a named `PgViolation`, never a bare
-  SQLSTATE; `parse-error.ts`), `assertRow(row, "op")` (`.returning()` presence,
-  `assert-row.ts`) and `rethrowFkConflict(error, message)` (`fk-conflict.ts`).
-  Step 8 rewrites this section.
-- When a router domain migrates, the router becomes the controller tier over a
-  `<domain>.service.ts`; same construction rules apply.
+- `src/server/api/root.ts` composes each domain's `<domain>.trpc.controller.ts`
+  router under its client path (`api.<key>.*`); renaming a key breaks callers.
+  The context carries `session` and `services` only, never a raw `db`.
+- Services use the shared helpers in `src/server/errors/`, which throw the
+  non-tRPC errors described under [Errors](#errors): `parseError(error)`
+  (normalises a driver error into a tagged union — branch on `kind === "pg"` + a
+  named `PgViolation`, never a bare SQLSTATE; `parse-error.ts`),
+  `assertRow(row, "op")` (`.returning()` presence, `assert-row.ts`) and
+  `rethrowFkConflict(error, message)` (`fk-conflict.ts`).
 
 ## Schema homes (adr005 / adr022)
 
@@ -237,8 +225,7 @@ Each domain owns its tables ([adr022](../../docs/adr/adr022-cross-domain-data-th
   page, Categories after Expenses (a linked row's Category comes from its
   Expense, adr025), merges in memory, and gives a null name for a missing id.
 - Schema files may import each other for foreign keys only.
-- `src/server/architecture.test.ts` enforces this. Its `TODO` list of known
-  violations only shrinks: each migration step deletes its entries.
+- `src/server/architecture.test.ts` enforces this.
 
 ## Domain kernel (`src/domain/`)
 
@@ -265,7 +252,7 @@ repository that is `this.db.transaction(...)` (`saveExtraction`,
   `new Inngest({ id, eventKey, logger, middleware: [TracingMiddleware] })` with no
   `schemas`: inngest v4 dropped the typed `schemas` option, so safety lives at the
   mint boundary, not the client type.
-- `src/server/outbox/` is the write door. A migrated repository takes an
+- `src/server/outbox/` is the write door. A repository that emits events takes an
   `outbox: OutboxWriteDoor` dep (its module passes `outboxModule().service`) and calls `commit(writes, events)`
   (or `publish` for emit-only): `OutboxRepository.commit` runs the canonical rows
   + outbox rows in one `db.transaction()`, `OutboxService.commit` then does the

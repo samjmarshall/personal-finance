@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Ready for Review - Phase 9 of 9
+status: Done
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -290,7 +290,8 @@ code, so it survives the drift. Re-pin lines with `/iterate-plan` at the start o
   - A `MODULES` table of `[name, () => import(…).then((m) => m.xModule), expectedKeys]`, empty in
     this phase; each later phase adds rows.
   - `describe.each` over two envs:
-    - **empty**: no stubs. Under `SKIP_ENV_VALIDATION` every value is `undefined`.
+    - **empty**: `vi.stubEnv(name, undefined)` for every integration var, so a shell export
+      can't fill the "empty" env. Under `SKIP_ENV_VALIDATION` every value is then `undefined`.
     - **integrations set**: `vi.stubEnv` for `REDBARK_API_KEY`, `REDBARK_API_URL`,
       `RESEND_API_KEY` (`re_test`), `RESEND_WEBHOOK_SECRET` (`whsec_dGVzdA==`) and
       `BLOB_PATH_PREFIX`.
@@ -568,7 +569,8 @@ Each PR follows the same steps:
     (unpadded), `whsec_abc` and `whsec_a` (under 4), `whsec_` (empty), `whsec_ab-_`
     (url-safe chars), `whsec_dGVzdA===` (3 `=`), and `dGVzdA==` (no prefix: verifies, but the
     pattern rejects it — the one stricter-by-design row).
-- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().regex(WEBHOOK_SECRET_PATTERN))`,
+- `src/env.ts:136` — `RESEND_WEBHOOK_SECRET: requiredInProd(z.string().trim().regex(WEBHOOK_SECRET_PATTERN))`
+  (`.trim()` so a pasted trailing newline neither fails the build nor reaches the verifier),
   imported as `./lib/webhook-secret` (relative, like `blob-prefix.ts` at `:4`). The controller
   turns a verifier throw into a silent, unlogged 401
   (`src/server/email/email.http.controller.ts:51-60`), so a secret the verifier can't decode
@@ -589,8 +591,8 @@ Each PR follows the same steps:
       environment that sets it. It is set by hand (`infrastructure/vercel.tf:54-55`), not by Terraform, so a local build
       can't catch a bad value; a malformed one fails the deploy build. Needs you: check the value
       in the dashboard. (Validation 2026-12-15: Preview builds run with `NODE_ENV=production` too,
-      so check Preview as well as Production. A trailing space or newline passes the real verifier
-      but fails the pattern, and the dashboard won't show it, so re-paste the value to be sure.)
+      so check Preview as well as Production. `.trim()` strips a pasted trailing space or
+      newline first, so only the body itself has to match.)
 - [x] The inbound route still 500s with `email.route.unconfigured` when either Resend key is unset
       (local dev, each key blanked in turn: 500 + error log `{ domain: email, component: route }`;
       both set: an unsigned POST 401s)
