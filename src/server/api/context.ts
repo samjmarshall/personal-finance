@@ -2,7 +2,7 @@ import { services } from "~/server/api/services";
 import { auth } from "~/server/auth";
 
 /**
- * No raw DB handle: procedures reach data only through `services` (adr022).
+ * No raw DB handle on purpose: data goes through services only (adr022).
  *
  * @see https://trpc.io/docs/server/context
  */
