@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Ready for Review - Phase 7 of 9
+status: Validated - Phase 7 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -600,7 +600,7 @@ Each PR follows the same steps:
 - `src/server/api/services.ts` — final shape: every entry is a module call
   (`cashflow: cashflowModule().service`), with module imports only.
 - Smoke row: cashflow `["service"]`.
-- `src/server/architecture.test.ts:57-77` — `TODO` is `[]`.
+- `src/server/architecture.test.ts:57-64` — `TODO` is `[]`.
 - `.claude/rules/server-architecture.md`:
   - Delete the "Rollout (adr033)" bullet (`:98-100`) and any other rollout-only wording
     ("unmigrated", the `TODO` gaps).
