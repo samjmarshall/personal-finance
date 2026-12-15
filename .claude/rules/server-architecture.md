@@ -12,7 +12,7 @@ paths:
 [adr004](../../docs/adr/adr004-domain-oriented-3-tier-server-architecture.md)
 is executed as a **class-based** controller / service / repository 3-tier, one
 domain per change (strangler). Reference implementations: `src/server/outbox/`
-(cron workers + the write door), `src/server/receipts/` (one domain, two
+(cron workers + the write door), `src/server/receipts/` (`receipts.module.ts` + `receipts.worker.module.ts`; one domain, two
 services: `ReceiptsService` serves tRPC, HTTP and email; `ReceiptExtractionService`
 is the event worker behind `receipts.inngest.controller.ts`),
 `src/server/email/email.*` (HTTP webhook
@@ -30,7 +30,7 @@ its own change — never refactor a router toward 3-tier inside a feature diff.
 | `<domain>.service.ts`               | application  | Business rules. Small public methods, one job each; private helpers for the steps. Domain constants, size caps, member-facing error copy live here.                  | `repository` + adapter interfaces; `logger: Logger` |
 | `<domain>.repository.ts`            | data         | Drizzle only. Intent-named methods (`findUnsent`, `markDuplicate`, `saveExtraction`) with the status transition inside. Throws; no logging, no try/catch.           | `db`                               |
 | `<domain>.<adapter>.ts`             | adapter      | One external system behind an interface — `email.mailbox.ts` (Resend reads). Interface + impl in the same file. A provider adapter shared across domains lives in its own top-level infra folder instead (`src/server/blob-store/` for Vercel Blob, `src/server/aws/`), not under a domain. The AI model is not an adapter file: `ReceiptExtractionService` takes the AI SDK `LanguageModel` as its `languageModel` dep and calls `generateObject` itself (see `bedrock-invocation.md`). | the SDK it wraps                   |
-| `<domain>.module.ts`                | composition  | One per domain ([adr033](../../docs/adr/adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md), rule 12): `export const <domain>Module = once(() => ({ … }))` (`src/lib/once.ts`). The returned object is the domain's public API. Keys: `service`, other services by name (`duplicateApply`), `http` (HTTP controller), `functions` (Inngest functions), and members' `sessions` (session reader for entry points outside tRPC). Repositories and every other adapter are built inside, never returned. Reads `~/env` inside `once()`, never at import, and never throws: an unset optional integration gives `null` (`http: null`) and the caller decides. | other modules                      |
+| `<domain>.module.ts`                | composition  | One per domain ([adr033](../../docs/adr/adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md), rule 12): auth's is `members.module.ts` / `membersModule`. `export const <domain>Module = once(() => ({ … }))` (`src/lib/once.ts`). The returned object is the domain's public API. Keys: `service`, other services by name (`duplicateApply`), `http` (HTTP controller), `functions` (Inngest functions), and members' `sessions` (session reader for entry points outside tRPC). Repositories and every other adapter are built inside, never returned. Reads `~/env` inside `once()`, never at import, and never throws: an unset optional integration gives `null` (`http: null`) and the caller decides. | other modules                      |
 | `<domain>.worker.module.ts`         | composition  | Only for deps the Inngest worker alone needs (Bedrock, Redbark). Same shape; returns `functions` and any worker-only service (`reconcile`). Builds its own repository, since a module never returns one. Imported only by `functions.ts` or another worker module (rule 9); the only importer of `~/server/aws/` (rule 10). | other modules, `~/server/aws/`     |
 | `src/server/observability/`         | shared adapter | Shared observability provider, split OTel API vs SDK. API side (tiers may import): `logging/` (`Logger` port + `OtelLogger`), `tracing/` (`withSpan`, baggage, trace id, trace carrier), `errors/` (`captureException`, `reportError`, thrown-value helpers). SDK side: `sdk/` (boot `otel.ts`, sampler, `SpanAttributeProcessor`, prompt redaction, flush) — imported only by `instrumentation.ts`, route roots (`withFlush`) and test harnesses, never a tier. Framework adapters live with their consumer (`TracingMiddleware` in `src/server/inngest/middleware.ts`). Like `blob-store/` — lives outside any domain. | OTel SDK + PostHog SDKs            |
 
@@ -90,14 +90,14 @@ an id.
   `src/app/api/inngest/route.ts`. Building at import is safe because factories
   never throw. Bedrock binds in a worker module — see `bedrock-invocation.md`.
   A controller exposes `get functions()`.
-- **An HTTP route file is a composition root.** Each route method is one module
-  call: `withFlush((request: Request) => receiptsModule().http.upload(request))`.
-  No `compose()` memo and no env read: a module with an unset integration returns
-  `http: null`, and the route answers 500. The controller uses plain
+- **An HTTP route file is a composition root.** Each domain route method is one
+  module call: `withFlush((request: Request) => receiptsModule().http.upload(request))`.
+  No `compose()` memo and no env read. The inbound route is the one branch: a
+  module with an unset integration returns `http: null`
+  (`emailModule().http`), and the route logs `email.route.unconfigured` and
+  answers 500. Library and infra routes (auth, trpc, inngest, health) keep their
+  own handlers inside `withFlush`. The controller uses plain
   `Request` / `Response`, never `NextResponse`, so it tests without Next.
-- **Rollout (adr033).** Roots and modules not yet migrated keep the old shape
-  (bare instances built at import, inline builds, `compose()` memos).
-  `architecture.test.ts`'s `TODO` lists each gap and only shrinks.
 - **Every route method is `export const <M> = withFlush(…)`**, health and
   library handlers included (`withFlush(handlers.GET)`), so telemetry drains
   before the lambda freezes (adr015). No `export function GET`, no

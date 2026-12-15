@@ -54,10 +54,7 @@ const EXEMPT = [
 ];
 
 // Shrink-only: each migration step deletes the entries it clears.
-const TODO: string[] = [
-	"11 src/server/api/services.ts → ~/server/cashflow/cashflow.service",
-	"12 src/server/cashflow → *.module.ts",
-];
+const TODO: string[] = [];
 
 // Also catches `from "…"` inside comments; a false hit fails loudly, a strict
 // parse could miss a real one.

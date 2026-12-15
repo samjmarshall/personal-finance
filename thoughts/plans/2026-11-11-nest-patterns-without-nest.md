@@ -2,7 +2,7 @@
 date: 2026-11-11
 design: thoughts/designs/2026-11-09-nest-patterns-without-nest.md
 adrs: [adr033]
-status: Validated - Phase 8 of 9
+status: Ready for Review - Phase 9 of 9
 ---
 # Nest patterns without Nest Implementation Plan
 
@@ -617,13 +617,13 @@ Each PR follows the same steps:
 
 ### Success
 
-- [ ] `make check` passes
-- [ ] `make test` passes
-- [ ] `make build` passes
-- [ ] `TODO` in `architecture.test.ts` is empty, and every one of the 13 domains has a
+- [x] `make check` passes
+- [x] `make test` passes
+- [x] `make build` passes
+- [x] `TODO` in `architecture.test.ts` is empty, and every one of the 13 domains has a
       `*.module.ts` (auth's is `members.module.ts`)
-- [ ] `grep -n "Rollout\|unmigrated" .claude/rules/server-architecture.md` finds nothing
-- [ ] `services.ts` and `functions.ts` import only module files (plus `~/lib/once` in `services.ts`)
+- [x] `grep -n "Rollout\|unmigrated" .claude/rules/server-architecture.md` finds nothing
+- [x] `services.ts` and `functions.ts` import only module files (plus `~/lib/once` in `services.ts`)
 
 ## References
 

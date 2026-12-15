@@ -106,6 +106,12 @@ const MODULES: readonly ModuleRow[] = [
 		() => import("~/server/email/email.module").then((m) => m.emailModule),
 		["http"],
 	],
+	[
+		"cashflow",
+		() =>
+			import("~/server/cashflow/cashflow.module").then((m) => m.cashflowModule),
+		["service"],
+	],
 ];
 
 const SERVICE_KEYS = [
