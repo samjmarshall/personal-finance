@@ -148,6 +148,11 @@ const INTEGRATIONS = {
 	RESEND_API_KEY: "re_test",
 	RESEND_WEBHOOK_SECRET: "whsec_dGVzdA==",
 	BLOB_PATH_PREFIX: "local/smoke/",
+	// On Vercel with a role, Bedrock swaps its OIDC token for AWS keys.
+	VERCEL: "1",
+	AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/smoke",
+	POSTHOG_PROJECT_ID: "1",
+	INNGEST_EVENT_KEY: "evt_test",
 };
 
 const ENVS = [
