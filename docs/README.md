@@ -79,6 +79,21 @@ Inngest reaches the app at `src/app/api/inngest/route.ts` (`/api/inngest`), whic
 
 Local runs use the Inngest Dev Server (no keys needed). Run `make setup` once — it trusts the Portless CA so the Go Dev Server binary trusts the app's HTTPS cert — then `make start` boots the app plus the Dev Server as sibling Portless processes. The Dev Server syncs the app's `/api/inngest`, lists `outbox-sweep` + `outbox-prune` + `process-receipt` + `cdr-sync` + `cdr-import` + `duplicate-apply` (plus their `cdr-import-failure` and `duplicate-apply-failure` handlers), and can invoke them from its dashboard at `https://inngest.personal-finance.localhost` (worktree: `https://<branch>.inngest.personal-finance.localhost`).
 
+## Dev workflow (`/ship`)
+
+`/brainstorm` is the only step to run by hand. When its design doc is ready, a Stop hook (`.claude/scripts/ship-after-brainstorm.sh`) launches the `ship` workflow (`.claude/workflows/ship.js`), which takes the design to an open PR:
+
+`/write-plan` → `/implement` + `/commit` per plan phase → reviewers in parallel → `/validate` + `/resolve-findings` → `/commit` → `/pull-request`
+
+- **Contexts:** every step gets a fresh one, except `/validate` and `/resolve-findings`, which share.
+- **Questions:** routine confirmations are pre-approved. A real question ends the run and shows up in the session; reply there, and it resumes from the step that asked.
+- **Domain docs:** if the design ends with `## ADR Candidates` or `## Terminology TODO`, run `/domain-model <design>` first, as `/brainstorm` says. The chain starts once those sections are gone.
+- **Permission:** auto mode can refuse a launch that nobody typed. Type `/ship <design>` when that happens, or add `Workflow(ship)` to `permissions.allow` to let it start alone.
+- **By hand:** `/ship <design or plan path>` starts it, or picks up a half-built plan. To hold it back, say so during the brainstorm ("tickets, not a plan").
+- **In parallel:** one cloud session per task, or one `/worktree create <branch>` per task locally. Runs in the same checkout would edit each other's files.
+
+Tests: `node --test .claude/scripts/ship.test.ts`.
+
 ## Deploy
 
 Terraform in `infrastructure/` owns infrastructure only: the Vercel project, the per-environment AWS IAM role, the Bedrock env vars, the production protection-bypass secret and PostHog alerting config (production only); Vercel's git auto-deploy is off (`vercel.json`). `.github/workflows/deploy.yml` runs the whole deploy on every push as one staged flow: `terraform apply` → `vercel deploy` (CLI, un-aliased) → resolve the Neon DB branch → migrate (unpooled). For `main` it then gates the staged deployment on `/api/health` behind the bypass header and only then `vercel promote`s it onto the domain. A failed migrate fails the job before promote; the previous deployment stays `Current` (no automated rollback — migrations are expand-only). Locally: `assume <profile>`, `export VERCEL_API_TOKEN=… POSTHOG_API_KEY=… TF_VAR_posthog_key=… TF_VAR_posthog_project_id=…`, then `make plan env=preview`. Bootstrap, cutover and model switching: [infrastructure.md](infrastructure.md). Decisions: [adr013](adr/adr013-terraform-owned-vercel-deployments.md), [adr014](adr/adr014-bedrock-via-vercel-oidc.md).
