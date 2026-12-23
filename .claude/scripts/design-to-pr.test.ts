@@ -1,4 +1,4 @@
-// Run: node --test .claude/scripts/ship.test.ts
+// Run: node --test .claude/scripts/design-to-pr.test.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const WORKFLOW = join(import.meta.dirname, "../workflows/ship.js");
-const HOOK = join(import.meta.dirname, "ship-after-brainstorm.sh");
+const WORKFLOW = join(import.meta.dirname, "../workflows/design-to-pr.js");
+const HOOK = join(import.meta.dirname, "start-design-to-pr.sh");
 const DOC = "thoughts/designs/2026-01-01-x.md";
 
 type Result = Record<string, unknown> | string | null;
@@ -39,7 +39,7 @@ const validated = {
 const pullRequest = { ...done, url: "https://pr/1", title: "feat: x" };
 const reviewed = "No findings.";
 
-/** Runs ship.js with canned agent results, keyed by agent label. */
+/** Runs design-to-pr.js with canned agent results, keyed by agent label. */
 async function run(args: unknown, results: Record<string, Result> = {}) {
 	const calls: Call[] = [];
 
@@ -103,7 +103,21 @@ test("runs every stage in order, each in its own agent", async () => {
 	assert.equal(result.pullRequest.url, "https://pr/1");
 });
 
-test("takes a bare path, as typed after /ship", async () => {
+test("validate runs the audit that CI runs", async () => {
+	const { calls } = await run({ doc: DOC });
+	const validate = calls.find((call) => call.label === "validate-1");
+
+	assert.match(validate?.prompt ?? "", /make audit/);
+});
+
+test("a finished run hands the PR to a watcher", async () => {
+	const { result } = await run({ doc: DOC });
+
+	assert.match(result.next, /subscribe_pr_activity/);
+	assert.match(result.next, /\/autofix-pr/);
+});
+
+test("takes a bare path, as typed after /design-to-pr", async () => {
 	const { calls } = await run(`${DOC}\n`);
 
 	assert.match(calls[0].prompt, new RegExp(`Input doc: ${DOC}`));
@@ -243,7 +257,7 @@ function stop(
 	lines: (cwd: string) => unknown[],
 	{ design = "# Design\n", plan = "", active = false } = {},
 ) {
-	const cwd = mkdtempSync(join(tmpdir(), "ship-hook-"));
+	const cwd = mkdtempSync(join(tmpdir(), "design-to-pr-hook-"));
 	const transcript = join(cwd, "transcript.jsonl");
 
 	mkdirSync(join(cwd, "thoughts/designs"), { recursive: true });
@@ -284,15 +298,19 @@ const brainstormed = (cwd: string) => [
 	bookkeeping,
 ];
 
-test("hook starts ship after a brainstorm, once", () => {
+test("hook starts design-to-pr after a brainstorm, once", () => {
 	const { first, second } = stop(brainstormed);
 	const context = JSON.parse(first).hookSpecificOutput.additionalContext;
 
-	assert.ok(context.includes(`args: { doc: "${DOC}" }`));
+	assert.ok(
+		context.includes(
+			`Workflow({ name: "design-to-pr", args: { doc: "${DOC}" } })`,
+		),
+	);
 	assert.equal(second, "");
 });
 
-test("hook starts ship after /domain-model clears the appendices", () => {
+test("hook starts design-to-pr after /domain-model clears the appendices", () => {
 	const { first } = stop((cwd) => [
 		command("domain-model"),
 		toolUse("Edit", { file_path: join(cwd, DOC) }),
@@ -318,11 +336,11 @@ const silent: [string, Parameters<typeof stop>][] = [
 	],
 	["a plan names the doc", [brainstormed, { plan: `design: ${DOC}\n` }]],
 	[
-		"ship was launched by hand",
+		"design-to-pr was launched by hand",
 		[
 			(cwd) => [
 				...brainstormed(cwd),
-				toolUse("Workflow", { name: "ship", args: { doc: DOC } }),
+				toolUse("Workflow", { name: "design-to-pr", args: { doc: DOC } }),
 			],
 		],
 	],

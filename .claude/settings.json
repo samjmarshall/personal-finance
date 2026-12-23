@@ -27,7 +27,7 @@
 		"CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
 	},
 	"permissions": {
-		"allow": ["Workflow(ship)"],
+		"allow": ["Workflow(design-to-pr)"],
 		"deny": [
 			"EnterPlanMode",
 			"ExitPlanMode",
@@ -120,7 +120,7 @@
 				"hooks": [
 					{
 						"type": "command",
-						"command": "$CLAUDE_PROJECT_DIR/.claude/scripts/ship-after-brainstorm.sh"
+						"command": "$CLAUDE_PROJECT_DIR/.claude/scripts/start-design-to-pr.sh"
 					}
 				]
 			}

@@ -79,20 +79,23 @@ Inngest reaches the app at `src/app/api/inngest/route.ts` (`/api/inngest`), whic
 
 Local runs use the Inngest Dev Server (no keys needed). Run `make setup` once — it trusts the Portless CA so the Go Dev Server binary trusts the app's HTTPS cert — then `make start` boots the app plus the Dev Server as sibling Portless processes. The Dev Server syncs the app's `/api/inngest`, lists `outbox-sweep` + `outbox-prune` + `process-receipt` + `cdr-sync` + `cdr-import` + `duplicate-apply` (plus their `cdr-import-failure` and `duplicate-apply-failure` handlers), and can invoke them from its dashboard at `https://inngest.personal-finance.localhost` (worktree: `https://<branch>.inngest.personal-finance.localhost`).
 
-## Dev workflow (`/ship`)
+## Dev workflow (`/design-to-pr`)
 
-`/brainstorm` is the only step to run by hand. When its design doc is ready, a Stop hook (`.claude/scripts/ship-after-brainstorm.sh`) launches the `ship` workflow (`.claude/workflows/ship.js`), which takes the design to an open PR:
+`/brainstorm` is the only step to run by hand. When its design doc is ready, a Stop hook (`.claude/scripts/start-design-to-pr.sh`) launches the `design-to-pr` workflow (`.claude/workflows/design-to-pr.js`), which takes the design to an open PR:
 
-`/write-plan` → `/implement` + `/commit` per plan phase → reviewers in parallel → `/validate` + `/resolve-findings` → `/commit` → `/pull-request`
+`/write-plan` → `/implement` + `/commit` per plan phase → reviewers in parallel → `/validate` + `make audit` + `/resolve-findings` → `/commit` → `/pull-request` → watch the PR
 
 - **Contexts:** every step gets a fresh one, except `/validate` and `/resolve-findings`, which share.
 - **Questions:** routine confirmations are pre-approved. A real question ends the run and shows up in the session; reply there, and it resumes from the step that asked.
 - **Domain docs:** if the design ends with `## ADR Candidates` or `## Terminology TODO`, run `/domain-model <design>` first, as `/brainstorm` says. The chain starts once those sections are gone.
-- **Permission:** `Workflow(ship)` in `permissions.allow` (`.claude/settings.json`) lets the chain start alone. Without it, auto mode can refuse a launch that nobody typed.
-- **By hand:** `/ship <design or plan path>` starts it, or picks up a half-built plan. To hold it back, say so during the brainstorm ("tickets, not a plan").
+- **Permission:** `Workflow(design-to-pr)` in `permissions.allow` (`.claude/settings.json`) lets the chain start alone. Without it, auto mode can refuse a launch that nobody typed.
+- **By hand:** `/design-to-pr <design or plan path>` starts it, or picks up a half-built plan. To hold it back, say so during the brainstorm ("tickets, not a plan").
+- **Audit:** a failure this branch caused gets fixed before the PR opens. One that `main` has too is only reported, and gets its own PR.
+- **After the PR opens:** a cloud session watches it, and pushes clear fixes for failed checks and review comments without asking. On your own machine, type `/autofix-pr` on the PR's branch to start the same watch. Both need the Claude GitHub App on the repo. Each fix push redeploys the preview and dismisses approvals.
+- **Name:** don't call it `ship`. Claude Code's own `/ship` would run instead.
 - **In parallel:** one cloud session per task, or one `/worktree create <branch>` per task locally. Runs in the same checkout would edit each other's files.
 
-Tests: `node --test .claude/scripts/ship.test.ts`.
+Tests: `node --test .claude/scripts/design-to-pr.test.ts`.
 
 ## Deploy
 

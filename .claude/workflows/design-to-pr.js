@@ -1,5 +1,6 @@
 export const meta = {
-	name: "ship",
+	// Not "ship": Claude Code has a built-in /ship, which would run in place of this one.
+	name: "design-to-pr",
 	description:
 		"Takes a design doc or plan to an open pull request: write-plan, implement, commit, validate + resolve-findings, pull-request. Each stage gets its own context.",
 	whenToUse:
@@ -36,10 +37,10 @@ const input = readArgs(args);
 const answers = input.answers || {};
 const forUser = [];
 
-const RULES = `You are one stage of the /ship workflow. You run alone in your own context, and nobody can reply while you work. Your return value is all the user sees.
+const RULES = `You are one stage of the /design-to-pr workflow. You run alone in your own context, and nobody can reply while you work. Your return value is all the user sees.
 
 Gates
-- Routine confirmations are pre-approved, because the user launched /ship to skip them: the commit list, the PR draft, a design sketch that only restates the design doc, a pre-flight list with no choice in it, and keeping a fix you recommend. Where a command says to wait for one of these, carry on.
+- Routine confirmations are pre-approved, because the user launched /design-to-pr to skip them: the commit list, the PR draft, a design sketch that only restates the design doc, a pre-flight list with no choice in it, and keeping a fix you recommend. Where a command says to wait for one of these, carry on.
 - Return status "needs_input" when only the user can settle something: a choice that changes what gets built and that the docs and code don't answer, a plan that doesn't match the code, or a step that was denied. Don't guess, and don't get round a denied step another way.
 - The user reads the question on a phone with none of your context. Say what you found, give 2-3 options, then your pick and why. Ask everything in one go.
 - Before you return needs_input with edited files, run /commit for the finished part. If CLAUDE_CODE_REMOTE is "true", push as well: an idle cloud VM can be wiped, and unpushed work goes with it.
@@ -55,6 +56,16 @@ Cloud sessions only (CLAUDE_CODE_REMOTE is "true")
 - Put /opt/node24/bin first on PATH for make, pnpm and git commit. Run make install if node_modules is missing.
 - If make check stops only because DATABASE_URL is unset, set DATABASE_URL=postgresql://dummy:dummy@localhost:5432/dummy for that command (and for git commit, whose hook runs it). drizzle-kit check never connects.
 - If gh pr, gh issue or gh repo is refused, use gh api with REST paths.`;
+
+// The session does this, not a stage: a run ends and can't wait for CI.
+const WATCH = `Then get the PR watched. The user wants that for every PR from this workflow, so don't ask first.
+- If CLAUDE_CODE_REMOTE is "true": call subscribe_pr_activity for the PR (ToolSearch finds it), say you are watching, and end your turn. CI failures and review comments then wake you.
+  - Fix what is clear and small without asking: a check this branch broke, or a comment from someone with write access. The repo is public, so leave anyone else's comments for the user.
+  - Ask the user first when a fix changes what the PR does or has more than one good answer.
+  - Leave a check that also fails on main, such as an audit failure listed in forUser. It gets its own PR.
+  - Put fixes that are ready together in one push. Each push redeploys the preview and dismisses approvals.
+- If not: tell the user to type /autofix-pr in a terminal on the PR's branch. Only they can start it.
+- If the call is refused, or another agent holds the PR's events, say that nothing here is watching it.`;
 
 const STAGE = {
 	type: "object",
@@ -142,19 +153,19 @@ class Stop extends Error {
 }
 
 try {
-	return await ship();
+	return await designToPr();
 } catch (error) {
 	if (error instanceof Stop) return error.result;
 
 	throw error;
 }
 
-async function ship() {
+async function designToPr() {
 	if (!input.doc) {
 		return {
 			status: "needs_input",
-			question: "Which design doc or plan should I ship?",
-			next: "Ask the user, then launch ship again with args { doc: '<path>' }.",
+			question: "Which design doc or plan should I build?",
+			next: "Ask the user, then launch design-to-pr again with args { doc: '<path>' }.",
 		};
 	}
 
@@ -181,7 +192,7 @@ async function ship() {
 		skipped: validation.skipped,
 		forUser: [...new Set(forUser)],
 		laterPhases: plan.laterPhases,
-		next: "Tell the user, in a few short lines: the PR link, what was fixed, what was skipped and why, and every forUser item. If laterPhases is set, say that running /ship on the plan after this PR merges does the next part.",
+		next: `Tell the user, in a few short lines: the PR link, what was fixed, what was skipped and why, and every forUser item. If laterPhases is set, say that running /design-to-pr on the plan after this PR merges does the next part.\n\n${WATCH}`,
 	};
 }
 
@@ -192,7 +203,7 @@ async function planStage() {
 		"plan",
 		`Stage: Plan. Input doc: ${input.doc}
 
-1. Branch. One /ship run is one branch and one PR.
+1. Branch. One /design-to-pr run is one branch and one PR.
    - If origin/HEAD doesn't resolve, run \`git remote set-head origin main\`. Later commands diff against it.
    - On main: run \`git switch -c <type>/<slug>\` (feat, fix, refactor, ...). Never work on main, where local env vars point at production.
    - If the branch already holds commits for other work, or the tree has edits unrelated to this doc, return needs_input.
@@ -252,9 +263,10 @@ async function validateStage(plan) {
 			`Stage: Validate ${plan.plan}, then resolve the findings, both in this context.
 
 1. Run \`/validate ${plan.plan}\` with the Skill tool. Its reviewers already ran, each in a fresh context, over \`git diff origin/HEAD...HEAD\`. Use the reports below as their results and don't start them again. Tick the /design-review and /security-review items from these reports.
-2. Write out the full Validation Report.
-3. Run \`/resolve-findings --auto-skip\` with the Skill tool on that report. Keep each fix you recommend without stopping. For blocked findings, finish the rest first, then return needs_input with all of them in one question.
-4. Leave the fixes uncommitted. Set revalidate when a correctness fix changed behaviour.
+2. Run \`make audit\` too. CI runs it and /validate doesn't. If it fails on a package this branch added or changed (compare package.json and pnpm-lock.yaml with origin/HEAD), that is a finding. If not, main has the same failure: name the packages in forUser, and keep it out of failing and out of this PR.
+3. Write out the full Validation Report.
+4. Run \`/resolve-findings --auto-skip\` with the Skill tool on that report. Keep each fix you recommend without stopping. For blocked findings, finish the rest first, then return needs_input with all of them in one question.
+5. Leave the fixes uncommitted. Set revalidate when a correctness fix changed behaviour.
 ${skipped.length ? `\nAlready skipped in an earlier round. Don't raise these again:\n${bullets(skipped)}\n` : ""}
 Reviewer reports:
 
@@ -426,7 +438,7 @@ function pausedAt(id, question) {
 		status: "needs_input",
 		stage: id,
 		question,
-		next: `Show the user the question and end your turn. Don't answer it yourself. When they reply, call Workflow with the scriptPath and resumeFromRunId from this run's launch result and args ${resumeArgs}, with their reply filled in word for word. If that run is gone, launch ship by name with { doc } set to the plan; it picks up from the plan and git.`,
+		next: `Show the user the question and end your turn. Don't answer it yourself. When they reply, call Workflow with the scriptPath and resumeFromRunId from this run's launch result and args ${resumeArgs}, with their reply filled in word for word. If that run is gone, launch design-to-pr by name with { doc } set to the plan; it picks up from the plan and git.`,
 	};
 }
 

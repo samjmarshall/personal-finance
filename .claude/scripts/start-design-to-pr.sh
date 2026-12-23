@@ -1,5 +1,5 @@
 #!/bin/bash
-# ship-after-brainstorm.sh — start /ship once a /brainstorm design doc is ready to build.
+# start-design-to-pr.sh — start /design-to-pr once a /brainstorm design doc is ready to build.
 # Invoked by the Stop hook in .claude/settings.json; receives hook JSON on stdin.
 # Fires once per session and doc. Prints nothing when there is nothing to start.
 set -uo pipefail
@@ -21,7 +21,7 @@ SESSION=$(field .session_id)
 grep -q 'thoughts/designs/' "$TRANSCRIPT" || exit 0
 
 # The last design doc this session wrote or edited, but only if /brainstorm or
-# /domain-model ran here. Empty when ship was already launched by hand.
+# /domain-model ran here. Empty when design-to-pr was already launched by hand.
 DOC=$(jq -rn '
   reduce (inputs | select(.message.content?)) as $line ({};
     $line.message.content as $content
@@ -30,11 +30,11 @@ DOC=$(jq -rn '
       then .designed = true else . end
     | reduce ($content | arrays | .[] | select(.type? == "tool_use")) as $call (.;
         if $call.name == "Skill" and $call.input.skill == "brainstorm" then .designed = true
-        elif $call.name == "Workflow" and ($call.input | tostring | test("\\bship\\b")) then .shipped = true
+        elif $call.name == "Workflow" and ($call.input | tostring | test("design-to-pr")) then .launched = true
         elif ($call.name | IN("Write", "Edit", "MultiEdit"))
           and (($call.input.file_path // "") | test("(^|/)thoughts/designs/[^/]+\\.md$"))
         then .doc = $call.input.file_path else . end))
-  | if .designed and (.shipped | not) then .doc // empty else empty end
+  | if .designed and (.launched | not) then .doc // empty else empty end
 ' "$TRANSCRIPT" 2>/dev/null)
 
 [ -n "$DOC" ] && [ -f "$DOC" ] || exit 0
@@ -45,7 +45,7 @@ grep -qE '^## (ADR Candidates|Terminology TODO)' "$DOC" && exit 0
 # A plan that names the doc means this design is already past brainstorming.
 grep -qsF "$(basename "$DOC")" "$(dirname "$DOC")"/../plans/*.md && exit 0
 
-MARKER="${TMPDIR:-/tmp}/ship-kickoff-$SESSION-$(basename "$DOC" .md)"
+MARKER="${TMPDIR:-/tmp}/design-to-pr-kickoff-$SESSION-$(basename "$DOC" .md)"
 [ -e "$MARKER" ] && exit 0
 touch "$MARKER" || exit 0
 
@@ -53,8 +53,8 @@ jq -n --arg doc "${DOC#"$CWD"/}" '{
   hookSpecificOutput: {
     hookEventName: "Stop",
     additionalContext: (
-      "The design doc \($doc) is ready. In this repo a finished brainstorm goes straight on to the rest of the workflow (docs/README.md, Dev workflow). Launch it now: Workflow({ name: \"ship\", args: { doc: \"\($doc)\" } }). Then tell them in one line that it is running and that you will only come back with a question or the PR.\n\n" +
-      "Do not launch it if they said they want tickets, more changes, or to wait. If they still owe you an answer about this design, end your turn and launch it once that is settled. If the launch is denied, do not run the steps another way: say it was denied and that typing `/ship \($doc)` starts it.\n\n" +
+      "The design doc \($doc) is ready. In this repo a finished brainstorm goes straight on to the rest of the workflow (docs/README.md, Dev workflow). Launch it now: Workflow({ name: \"design-to-pr\", args: { doc: \"\($doc)\" } }). Then tell them in one line that it is running and that you will only come back with a question or the PR.\n\n" +
+      "Do not launch it if they said they want tickets, more changes, or to wait. If they still owe you an answer about this design, end your turn and launch it once that is settled. If the launch is denied, do not run the steps another way: say it was denied and that typing `/design-to-pr \($doc)` starts it.\n\n" +
       "When the run ends, follow the \"next\" field in its result."
     )
   }
