@@ -1,5 +1,5 @@
 ---
-Status: 'Proposed'
+Status: 'Accepted'
 Deciders: 'Sam Marshall'
 Date: '2026-12-23'
 # prettier-ignore
@@ -47,11 +47,11 @@ Which license lets people self-host and fork the app, but stops someone selling 
 
 ## Decision Outcome
 
-Leaning towards: "2. AGPL-3.0 core + `ee/` + CLA", because it is the only option that is open source, keeps self-hosting free and stops a closed copy.
+Chosen option: "2. AGPL-3.0 core + `ee/` + CLA", because it is the only option that is open source, keeps self-hosting free and stops a closed copy.
 
-It does **not** ban a competing host. A rival may run the core and charge for it, as long as they offer their users the source of any version they changed. Only option 3 bans that. Open question 1 settles whether that is enough, and blocks acceptance.
+It does **not** ban a competing host. A rival may run the core and charge for it, as long as they offer their users the source of any version they changed. Only option 3 bans that. The owner accepted this on 2026-12-23: an open rival is fine, a closed copy is not.
 
-Specifics that bind once accepted:
+Specifics that bind:
 
 - **Core license.** `AGPL-3.0-only`, for everything outside `ee/`. `LICENSE` holds the plain AGPL text and `package.json` says `"license": "AGPL-3.0-only"`. The PR that adds `ee/` also adds `ee/LICENSE` and a note in `LICENSE` that `ee/` is separate.
 - **What goes in `ee/`.** Only code that a self-hoster running one Household never needs. Billing (E3 in #200) is first. The Household data boundary (#202, E1) stays in the core, because every table and ownership check depends on it.
@@ -77,6 +77,13 @@ Specifics that bind once accepted:
 - **The owner has to enforce it.** Nothing stops a hidden copy except noticing it and acting on it.
 - **New packages need a license check.** A package whose license conflicts with AGPL-3.0 can't go in the core.
 
+### Deferred
+
+- **Lawyer check** (add to the legal spike [#204](https://github.com/samjmarshall/personal-finance/issues/204), before paid plans launch): the CLA text; the `ee/LICENSE` text, including the right for a paying customer to run `ee/` together with the AGPL core; and how much of this code copyright covers, given that AI tools wrote a lot of it. The AGPL relies on copyright.
+- **Product name** (before paid plans launch). The app title is "Ledger" (`src/app/layout.tsx`). It is a plain finance word that a crypto wallet company also uses, so it is likely hard to protect. A trademark needs a name the owner can own.
+- **How the core loads `ee/` when it is there.** Settle in E3.
+- **Which parts of E2 and E4 go in `ee/`.** Sign-up for strangers and hosted bank sync look like `ee/` code. Invites and the members page don't: a self-hoster's own Household needs them. Settle after #201 and #202.
+
 ## Pros and Cons of the Options
 
 | | 1. MIT + `ee/` | 2. AGPL + `ee/` + CLA | 3. FSL-1.1 | 4. Private |
@@ -93,7 +100,7 @@ Specifics that bind once accepted:
 - Good, because anyone can contribute without a CLA.
 - Bad, because all the protection rests on `ee/`, which is empty and will hold little more than billing.
 
-### 2. AGPL-3.0 core + `ee/` + CLA — leaning towards
+### 2. AGPL-3.0 core + `ee/` + CLA — chosen
 
 - Good, because it stops closed copies and stays open source.
 - Good, because a rival who wants to keep changes secret has to buy a commercial license.
@@ -114,22 +121,11 @@ Specifics that bind once accepted:
 - Bad, because it ends the self-host epic (#194).
 - Bad, because the MIT code so far stays public anyway.
 
-## Open Questions
-
-1. **Is banning a competing host a must-have?** If yes, pick option 3. Owner's call. Blocks acceptance.
-2. **What does a lawyer say?** Add to the legal spike [#204](https://github.com/samjmarshall/personal-finance/issues/204):
-   - The CLA text.
-   - The `ee/LICENSE` text, including the right for a paying customer to run `ee/` together with the AGPL core.
-   - How much of this code copyright covers, given that AI tools wrote a lot of it. Options 2 and 3 both rely on copyright.
-3. **What is the product called?** The app title is "Ledger" (`src/app/layout.tsx`). It is a plain finance word that a crypto wallet company also uses, so it is likely hard to protect. A trademark needs a name the owner can own.
-4. **How does the core load `ee/` when it is there?** Settle in E3.
-5. **Which parts of E2 and E4 go in `ee/`?** Sign-up for strangers and hosted bank sync look like `ee/` code. Invites and the members page don't: a self-hoster's own Household needs them. Settle after #201 and #202.
-
 ## Links
 
 - Epic: [#200 Launch open sign-up with Households and paid plans](https://github.com/samjmarshall/personal-finance/issues/200)
 - Related: [#194 Self-host path for forkers](https://github.com/samjmarshall/personal-finance/issues/194), [#202 Household tenancy model](https://github.com/samjmarshall/personal-finance/issues/202), [#204 Legal basics](https://github.com/samjmarshall/personal-finance/issues/204)
-- Related: [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md) — the architecture test that would guard the `ee/` boundary
+- Related: [adr033](adr033-every-domain-owns-a-lazy-module-worker-deps-in-worker-modules-no-nest.md) — the architecture test that will guard the `ee/` boundary
 - PostHog: [LICENSE](https://github.com/PostHog/posthog/blob/master/LICENSE), [ee/LICENSE](https://github.com/PostHog/posthog/blob/master/ee/LICENSE), [posthog-foss](https://github.com/PostHog/posthog-foss)
 - Cal.com: [LICENSE at v6.0.0](https://github.com/calcom/cal.diy/blob/v6.0.0/LICENSE), [ee/LICENSE at v6.0.0](https://github.com/calcom/cal.diy/blob/v6.0.0/packages/features/ee/LICENSE), [move to AGPL](https://cal.com/blog/changing-to-agplv3-and-introducing-enterprise-edition), [move to closed source](https://cal.com/blog/cal-com-goes-closed-source-why)
 - License texts: [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html), [FSL](https://fsl.software/)
