@@ -27,6 +27,7 @@
 		"CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
 	},
 	"permissions": {
+		"allow": ["Workflow(ship)"],
 		"deny": [
 			"EnterPlanMode",
 			"ExitPlanMode",

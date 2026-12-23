@@ -88,7 +88,7 @@ Local runs use the Inngest Dev Server (no keys needed). Run `make setup` once â€
 - **Contexts:** every step gets a fresh one, except `/validate` and `/resolve-findings`, which share.
 - **Questions:** routine confirmations are pre-approved. A real question ends the run and shows up in the session; reply there, and it resumes from the step that asked.
 - **Domain docs:** if the design ends with `## ADR Candidates` or `## Terminology TODO`, run `/domain-model <design>` first, as `/brainstorm` says. The chain starts once those sections are gone.
-- **Permission:** auto mode can refuse a launch that nobody typed. Type `/ship <design>` when that happens, or add `Workflow(ship)` to `permissions.allow` to let it start alone.
+- **Permission:** `Workflow(ship)` in `permissions.allow` (`.claude/settings.json`) lets the chain start alone. Without it, auto mode can refuse a launch that nobody typed.
 - **By hand:** `/ship <design or plan path>` starts it, or picks up a half-built plan. To hold it back, say so during the brainstorm ("tickets, not a plan").
 - **In parallel:** one cloud session per task, or one `/worktree create <branch>` per task locally. Runs in the same checkout would edit each other's files.
 
