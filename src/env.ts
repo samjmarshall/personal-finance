@@ -157,6 +157,10 @@ export const env = createEnv({
 		POSTHOG_UI_HOST: z.url().default("https://us.posthog.com"),
 		POSTHOG_PROJECT_ID: z.string().optional(),
 		LOG_LEVEL: z.enum(LogLevel).default(LogLevel.INFO),
+		/** Target of the app's "Source code" link. A changed fork must point it at its own source (adr034). */
+		SOURCE_CODE_URL: z
+			.url()
+			.default("https://github.com/samjmarshall/personal-finance"),
 		/** Bedrock USD price per single token (not per 1M), stamped on AI spans. Terraform sets it on Vercel. */
 		BEDROCK_INPUT_TOKEN_PRICE_USD: z.coerce.number().positive().optional(),
 		BEDROCK_OUTPUT_TOKEN_PRICE_USD: z.coerce.number().positive().optional(),
@@ -203,6 +207,7 @@ export const env = createEnv({
 		POSTHOG_UI_HOST: process.env.POSTHOG_UI_HOST,
 		POSTHOG_PROJECT_ID: process.env.POSTHOG_PROJECT_ID,
 		LOG_LEVEL: process.env.LOG_LEVEL,
+		SOURCE_CODE_URL: process.env.SOURCE_CODE_URL,
 		BEDROCK_INPUT_TOKEN_PRICE_USD: process.env.BEDROCK_INPUT_TOKEN_PRICE_USD,
 		BEDROCK_OUTPUT_TOKEN_PRICE_USD: process.env.BEDROCK_OUTPUT_TOKEN_PRICE_USD,
 	},

@@ -1,5 +1,6 @@
 import { Wallet } from "lucide-react";
 import type { ReactNode } from "react";
+import { SourceLink } from "~/components/source-link";
 
 export function AuthShell({
 	title,
@@ -52,6 +53,9 @@ export function AuthShell({
 						{subtitle}
 					</p>
 					{children}
+					<footer className="mt-8 text-center">
+						<SourceLink />
+					</footer>
 				</div>
 			</div>
 		</main>

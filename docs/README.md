@@ -37,6 +37,7 @@ Validated in `src/env.ts`. Pull them locally with `vercel env pull`; set them pe
 | `POSTHOG_UI_HOST` | optional | PostHog **UI** host (distinct from the ingest endpoint above), default `https://us.posthog.com`. Sole source of the receipt "Open trace" deep-link; with `POSTHOG_PROJECT_ID` it builds `…/project/<id>/tracing?trace=<traceId>`. |
 | `POSTHOG_PROJECT_ID` | optional | PostHog project id for the "Open trace" deep-link. Unset: no link is built and the button never renders (the trace id is still shown). |
 | `LOG_LEVEL` | optional | Minimum severity the logger emits (`debug`/`info`/`warn`/`error`), default `info`. |
+| `SOURCE_CODE_URL` | optional | Where the app's "Source code" link goes, default this repo. A changed fork that other people use must point it at its own source (AGPL section 13, [adr034](adr/adr034-agpl-core-with-commercial-ee-and-cla.md)). |
 | `BEDROCK_INPUT_TOKEN_PRICE_USD` | optional | USD price per input **token** (not per 1M), e.g. `0.0000033000`. Stamped onto `ai.*` spans; PostHog uses it as the custom price for AI cost. Set by Terraform from the live AWS Price List for the model in `infrastructure/locals.tf` (`infrastructure/pricing.tf`). Unset locally: PostHog falls back to its own model matching. |
 | `BEDROCK_OUTPUT_TOKEN_PRICE_USD` | optional | USD price per output token, e.g. `0.0000165000`, as above. |
 
