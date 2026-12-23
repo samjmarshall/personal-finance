@@ -81,15 +81,22 @@ Local runs use the Inngest Dev Server (no keys needed). Run `make setup` once �
 
 ## Dev workflow (`/design-to-pr`)
 
-`/brainstorm` is the only step to run by hand. When its design doc is ready, a Stop hook (`.claude/scripts/start-design-to-pr.sh`) launches the `design-to-pr` workflow (`.claude/workflows/design-to-pr.js`), which takes the design to an open PR:
+`/brainstorm` is the only step to run by hand. When its design doc is ready, a Stop hook (`.claude/scripts/start-design-to-pr.sh`) launches the `design-to-pr` workflow (`.claude/workflows/design-to-pr.js`). Each run takes one plan phase to an open PR:
 
-`/write-plan` → `/implement` + `/commit` per plan phase → reviewers in parallel → `/validate` + `make audit` + `/resolve-findings` → `/commit` → `/pull-request` → watch the PR
+1. `/write-plan` writes the whole plan. Later runs pick the next phase from it.
+2. `/implement` → `/commit`
+3. Reviewers in parallel → `/validate` + `make audit` + `/resolve-findings` → `/commit`. Repeats until no fix changes behaviour.
+4. `/pull-request` → watch the PR
+5. You review and merge. Then the next phase starts at step 1.
 
+- **One phase, one PR:** the next phase never starts before this one's PR has merged, and always branches from the new `main`. In a cloud session, merging starts it (or say "next"). On your own machine, type `/design-to-pr <plan path>` after the merge.
+- **Change course:** ask for changes to this phase on its PR. To change the design or a later phase, tell the session, or type `/design-to-pr <plan path> <what to change>`: `/iterate-plan` updates the plan before the next phase is built. Say "wait" to hold the next phase.
+- **Validate rounds:** there is no limit, but it asks you after every 5th round whether to keep going.
 - **Contexts:** every step gets a fresh one, except `/validate` and `/resolve-findings`, which share.
 - **Questions:** routine confirmations are pre-approved. A real question ends the run and shows up in the session; reply there, and it resumes from the step that asked.
 - **Domain docs:** if the design ends with `## ADR Candidates` or `## Terminology TODO`, run `/domain-model <design>` first, as `/brainstorm` says. The chain starts once those sections are gone.
 - **Permission:** `Workflow(design-to-pr)` in `permissions.allow` (`.claude/settings.json`) lets the chain start alone. Without it, auto mode can refuse a launch that nobody typed.
-- **By hand:** `/design-to-pr <design or plan path>` starts it, or picks up a half-built plan. To hold it back, say so during the brainstorm ("tickets, not a plan").
+- **By hand:** `/design-to-pr <design or plan path>` starts it, or picks up a half-built phase. To hold it back, say so during the brainstorm ("tickets, not a plan").
 - **Audit:** a failure this branch caused gets fixed before the PR opens. One that `main` has too is only reported, and gets its own PR.
 - **After the PR opens:** a cloud session watches it, and pushes clear fixes for failed checks and review comments without asking. On your own machine, type `/autofix-pr` on the PR's branch to start the same watch. Both need the Claude GitHub App on the repo. Each fix push redeploys the preview and dismisses approvals.
 - **Name:** don't call it `ship`. Claude Code's own `/ship` would run instead.

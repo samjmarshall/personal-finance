@@ -53,7 +53,7 @@ jq -n --arg doc "${DOC#"$CWD"/}" '{
   hookSpecificOutput: {
     hookEventName: "Stop",
     additionalContext: (
-      "The design doc \($doc) is ready. In this repo a finished brainstorm goes straight on to the rest of the workflow (docs/README.md, Dev workflow). Launch it now: Workflow({ name: \"design-to-pr\", args: { doc: \"\($doc)\" } }). Then tell them in one line that it is running and that you will only come back with a question or the PR.\n\n" +
+      "The design doc \($doc) is ready. In this repo a finished brainstorm goes straight on to the rest of the workflow (docs/README.md, Dev workflow). Launch it now: Workflow({ name: \"design-to-pr\", args: { doc: \"\($doc)\" } }). Then tell them in one line that it is running and that you will only come back with a question or the PR for the first phase.\n\n" +
       "Do not launch it if they said they want tickets, more changes, or to wait. If they still owe you an answer about this design, end your turn and launch it once that is settled. If the launch is denied, do not run the steps another way: say it was denied and that typing `/design-to-pr \($doc)` starts it.\n\n" +
       "When the run ends, follow the \"next\" field in its result."
     )
