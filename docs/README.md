@@ -90,6 +90,12 @@ Renovate (`.github/renovate.json`) auto-merges patches; minor and major PRs wait
 
 ## License
 
-MIT, see [LICENSE](../LICENSE). Self-host it, learn from it, contribute to it.
+Copyright (C) 2026 Samuel Marshall. Licensed under [AGPL-3.0-only](../LICENSE): self-host it, learn from it, change it. If other people use your changed version over a network, you must offer them its source. Set `SOURCE_CODE_URL` to your repo and the app's "Source code" link does that.
 
-Open core, like PostHog: if paid hosted plans arrive, paid-only code will live in an `ee/` directory under its own commercial license. Everything outside `ee/` stays MIT.
+- **Name and logo.** The license gives no right to use them.
+- **Paid code.** Open core: if paid hosted plans arrive, paid-only code will live in an `ee/` directory under its own commercial license. Everything outside `ee/` stays AGPL and runs without it.
+- **Older versions.** Code already published under MIT stays MIT.
+- **Third-party code.** Code copied in from other projects, such as the [shadcn/ui](https://ui.shadcn.com) components in `src/components/ui/`, keeps its own license.
+- **Contributing.** Issues are welcome; outside code can't be merged yet. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+Why AGPL: [adr034](adr/adr034-agpl-core-with-commercial-ee-and-cla.md).
