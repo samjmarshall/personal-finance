@@ -21,7 +21,8 @@
 	// Same exclusions as biome.jsonc files.includes.
 	"ignorePatterns": [
 		".claude/worktrees/**",
-		".claude/skills/subagent-eval/*-template.js"
+		".claude/skills/subagent-eval/*-template.js",
+		".claude/workflows/**"
 	],
 	"rules": {
 		// The last matching entry wins: "any" lets one-line ifs stack, and the
